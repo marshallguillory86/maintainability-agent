@@ -1,6 +1,8 @@
 # Sprint 10 plan, maintainability-agent
 
-Version 0.1.1 · 2026-11-29 · Owner: the product owner · Author: Claude (docs-only roll call, sent by Forge) · Status: PROPOSED, not approved
+Version 0.2.1 · 2026-11-29 · Owner: the product owner · Author: Claude (docs-only roll call, sent by Forge) · Status: **DORMANT for Sprint 10.** The product owner ruled on 2026-11-29: "MA, SCA, maker ERP repo will remain dormant for sprint 10." Nothing below is scheduled. It is kept as the proposal for whenever the repository is woken.
+
+Changelog: 0.2.1 cites the measured basis of each estimate (2026-12-06). 0.2.0 marked dormant for Sprint 10, the product owner's ruling of 2026-11-29. 0.1.0 proposed.
 
 Sprint 10 runs Mon 2026-11-30 to Sun 2026-12-06. Nothing here is started until the product owner approves it. Estimates are the author's, in focused working hours, and are guesses where marked; the measured basis was added on 2026-12-06 when the plan was committed. The closeout this follows is [Sprint 9 closeout](2026-11-29-sprint-9-closeout.md). Product intent is [product-intent.md](../../product-intent.md); the roadmap is [roadmap.md](../../roadmap.md) and is not edited by this plan.
 

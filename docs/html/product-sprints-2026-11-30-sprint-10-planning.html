@@ -19,8 +19,9 @@
 </ul>
 </div>
 </aside>
-<main><div class="meta">Reference</div><h1>Sprint 10 plan, maintainability-agent</h1><p>Version 0.1.0 · 2026-11-29 · Owner: the product owner · Author: Claude (docs-only roll call, sent by Forge) · Status: PROPOSED, not approved</p>
-<p>Sprint 10 runs Mon 2026-11-30 to Sun 2026-12-06. Nothing here is started until the product owner approves it. Estimates are the author's, in focused working hours, and are guesses where marked. The closeout this follows is <a href="product-sprints-2026-11-29-sprint-9-closeout.html">Sprint 9 closeout</a>. Product intent is <a href="product-intent.html">product-intent.md</a>; the roadmap is <a href="roadmap.html">roadmap.md</a> and is not edited by this plan.</p>
+<main><div class="meta">Reference</div><h1>Sprint 10 plan, maintainability-agent</h1><p>Version 0.2.1 · 2026-11-29 · Owner: the product owner · Author: Claude (docs-only roll call, sent by Forge) · Status: <strong>DORMANT for Sprint 10.</strong> The product owner ruled on 2026-11-29: "MA, SCA, maker ERP repo will remain dormant for sprint 10." Nothing below is scheduled. It is kept as the proposal for whenever the repository is woken.</p>
+<p>Changelog: 0.2.1 cites the measured basis of each estimate (2026-12-06). 0.2.0 marked dormant for Sprint 10, the product owner's ruling of 2026-11-29. 0.1.0 proposed.</p>
+<p>Sprint 10 runs Mon 2026-11-30 to Sun 2026-12-06. Nothing here is started until the product owner approves it. Estimates are the author's, in focused working hours, and are guesses where marked; the measured basis was added on 2026-12-06 when the plan was committed. The closeout this follows is <a href="product-sprints-2026-11-29-sprint-9-closeout.html">Sprint 9 closeout</a>. Product intent is <a href="product-intent.html">product-intent.md</a>; the roadmap is <a href="roadmap.html">roadmap.md</a> and is not edited by this plan.</p>
 <h2 id="sprint-goal-1-the-finished-work-is-released-and-the-pool-is-current">Sprint goal 1: the finished work is released and the pool is current</h2>
 <p>Why this goal: the roadmap schedules nothing, so the plan proposes the one thing the records already ask for. Merged work (D238) sits unreleased, and the weekly check has said for 27 days that the analyzer pool drifted. Both are maintenance of a finished tool, which the roadmap names as "the rest of next". This is a proposal; the product owner's intent for the goal is not recorded.</p>
 <h3 id="key-results">Key results</h3>
@@ -66,6 +67,7 @@
 <tr>
 <th>Item</th>
 <th>Estimate</th>
+<th>Measured basis</th>
 <th>Note</th>
 </tr>
 </thead>
@@ -73,6 +75,7 @@
 <tr>
 <td>#327 Re-pin the analyzer pool: run resolve-constraints, review the diff (seven pins moved), local gate, PR, merge.</td>
 <td>2 h</td>
+<td>[no measured history: defect in maintainability-agent, n=0]</td>
 <td>Roadmap order is re-pin, then recalibrate. A pin change can move readings, so the review includes the suite and the calibration drift checks.</td>
 </tr>
 </tbody>
@@ -84,6 +87,7 @@
 <tr>
 <th>Item</th>
 <th>Estimate</th>
+<th>Measured basis</th>
 <th>Note</th>
 </tr>
 </thead>
@@ -91,11 +95,13 @@
 <tr>
 <td>D238 acceptance by the product owner.</td>
 <td>0.5 h of the product owner's time</td>
+<td>[no measured history: acceptance in maintainability-agent, n=0]</td>
 <td>Done in Sprint 9, acceptance owed.</td>
 </tr>
 <tr>
 <td>Release D238, with the install check in KR3.</td>
 <td>2 h</td>
+<td>[measured: release in maintainability-agent, n=8, median 306.5 min, p80 792 min, p95 7422 min]</td>
 <td>Depends on the first question below: alone, or with a recalibration.</td>
 </tr>
 </tbody>

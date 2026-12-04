@@ -69,49 +69,71 @@ def install_skill(skills_dir: Path, *, force: bool = False) -> list[str]:
         # gate when only regular files were counted).
         occupied = bool(existing or links or root_is_link)
         if occupied and drifted and not force:
-            raise SkillDrift(
-                "installed skill differs from the packaged one: "
-                + ", ".join(drifted)
-                + ". Re-run with --force to sync (overwrites edits, "
-                "replaces symlinks, removes files the package no longer "
-                "ships)."
-            )
+            _refuse_unconsented_sync(drifted)
 
         written: list[str] = []
         if root_fd is None:
-            if root_is_link:
-                # Unlink the link, never its destination: the former
-                # target keeps whatever it held.
-                target_root.unlink()
-                written.append(f"replaced symlinked skill root {target_root}")
-            target_root.mkdir(parents=True, exist_ok=True)
-            root_fd = _bind_root(target_root)
-            if root_fd is None:
-                # Something raced us to the name between mkdir and the
-                # bind. Writing on with `dir_fd=None` would resolve
-                # every path against the PROCESS WORKING DIRECTORY —
-                # an audit reproduced a stray SKILL.md there (D18).
-                raise SkillDrift(
-                    f"{target_root} could not be bound after creation; "
-                    "something changed it underneath. Nothing was "
-                    "written. Re-run --install-skill."
-                )
-        try:
-            _write_tree(root_fd, packaged, existing, links, written, target_root)
-        except OSError as error:
-            # The bound directory went away or changed under us. The
-            # descriptor kept every write inside the inode that was
-            # checked, so nothing landed elsewhere — say so plainly
-            # rather than surfacing a traceback (D18).
-            raise SkillDrift(
-                f"the skill directory changed while installing ({error}); "
-                "nothing was written outside it. Re-run --install-skill."
-            ) from error
+            root_fd = _create_root(target_root, root_is_link, written)
+        _write_bound_tree(root_fd, packaged, existing, links, written, target_root)
         written.append(f"skill {_SKILL_NAME} synced to version {VERSION}")
         return written
     finally:
         if root_fd is not None:
             os.close(root_fd)
+
+
+def _refuse_unconsented_sync(drifted: list[str]) -> None:
+    """Name every differing path, so the choice to force is an informed one."""
+    raise SkillDrift(
+        "installed skill differs from the packaged one: "
+        + ", ".join(drifted)
+        + ". Re-run with --force to sync (overwrites edits, "
+        "replaces symlinks, removes files the package no longer "
+        "ships)."
+    )
+
+
+def _create_root(target_root: Path, root_is_link: bool, written: list[str]) -> int:
+    """Make the skill root a real directory and bind it, or refuse.
+
+    Never returns ``None``: a caller writing on with ``dir_fd=None`` would
+    resolve every path against the process working directory (D18).
+    """
+    if root_is_link:
+        # Unlink the link, never its destination: the former
+        # target keeps whatever it held.
+        target_root.unlink()
+        written.append(f"replaced symlinked skill root {target_root}")
+    target_root.mkdir(parents=True, exist_ok=True)
+    root_fd = _bind_root(target_root)
+    if root_fd is None:
+        # Something raced us to the name between mkdir and the
+        # bind. Writing on with `dir_fd=None` would resolve
+        # every path against the PROCESS WORKING DIRECTORY —
+        # an audit reproduced a stray SKILL.md there (D18).
+        raise SkillDrift(
+            f"{target_root} could not be bound after creation; "
+            "something changed it underneath. Nothing was "
+            "written. Re-run --install-skill."
+        )
+    return root_fd
+
+
+def _write_bound_tree(root_fd: int, packaged: dict[str, bytes],
+                      existing: dict[str, bytes], links: list[str],
+                      written: list[str], target_root: Path) -> None:
+    """`_write_tree`, with a vanished directory reported as a refusal."""
+    try:
+        _write_tree(root_fd, packaged, existing, links, written, target_root)
+    except OSError as error:
+        # The bound directory went away or changed under us. The
+        # descriptor kept every write inside the inode that was
+        # checked, so nothing landed elsewhere — say so plainly
+        # rather than surfacing a traceback (D18).
+        raise SkillDrift(
+            f"the skill directory changed while installing ({error}); "
+            "nothing was written outside it. Re-run --install-skill."
+        ) from error
 
 
 def _bind_root(target_root: Path) -> int | None:

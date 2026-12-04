@@ -224,7 +224,8 @@ STATE_FILE_MODULES = (
     "_scan_history.py",  # .maintainability/history.jsonl      (always on)
     "_first_run.py",     # the repository's own config, read back
     "_user_config.py",   # the XDG user tier
-    "_mcp_audit.py",     # the MCP baseline clobber check
+    "_mcp_audit.py",     # the report-file clobber check
+    "_mcp_loop.py",      # the MCP baseline clobber check
     "_safe_write.py",    # its own append and JSON-clobber reads
 )
 

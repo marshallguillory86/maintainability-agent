@@ -1,4 +1,8 @@
-"""Characterize the current report and score serialization contracts."""
+"""Characterize the current report and score serialization contracts.
+
+Covers existing behaviour: a characterization pins what the code already
+does before a refactor, so every test here passes at the base by design.
+"""
 
 from __future__ import annotations
 

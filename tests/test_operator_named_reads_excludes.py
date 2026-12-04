@@ -1,5 +1,8 @@
 """Directory and file exclude patterns keep their intended glob semantics.
 
+Covers existing behaviour: moved verbatim out of `test_operator_named_reads.py` when that file
+crossed the size line; the tests are the ones it had.
+
 These tests form one coherent matcher contract: directory patterns must be
 live at every depth, while file patterns and similar names must remain bounded.
 """

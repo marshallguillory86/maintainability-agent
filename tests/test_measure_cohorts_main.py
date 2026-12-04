@@ -1,4 +1,8 @@
-"""Characterize the cohort calibration command's CLI and report outputs."""
+"""Characterize the cohort calibration command's CLI and report outputs.
+
+Covers existing behaviour: a characterization pins what the code already
+does before a refactor, so every test here passes at the base by design.
+"""
 from __future__ import annotations
 
 import importlib.util

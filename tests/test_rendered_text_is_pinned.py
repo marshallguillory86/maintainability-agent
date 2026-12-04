@@ -1,4 +1,9 @@
 # ruff: noqa: E501
+"""Pin rendered text before a refactor.
+
+Covers existing behaviour: a characterization pins what the code already
+does before a refactor, so every test here passes at the base by design.
+"""
 
 from maintainability_audit._analysis import Analysis, ToolCoverage
 from maintainability_audit._documents import coverage_document

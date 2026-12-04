@@ -1,4 +1,8 @@
-"""Characterize the report block produced by ``history_section``."""
+"""Characterize the report block produced by ``history_section``.
+
+Covers existing behaviour: a characterization pins what the code already
+does before a refactor, so every test here passes at the base by design.
+"""
 from __future__ import annotations
 
 import os

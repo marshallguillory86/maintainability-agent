@@ -1,4 +1,8 @@
-"""Executable checks for the workflow's forbidden-term protections."""
+"""Executable checks for the workflow's forbidden-term protections.
+
+Covers existing behaviour: moved verbatim out of `test_authorship_gates.py` when that file
+crossed the size line; the tests are the ones it had.
+"""
 
 from __future__ import annotations
 

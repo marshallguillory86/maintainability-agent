@@ -1,4 +1,8 @@
-"""Characterize the analyzer row emitted by the calibration script."""
+"""Characterize the analyzer row emitted by the calibration script.
+
+Covers existing behaviour: a characterization pins what the code already
+does before a refactor, so every test here passes at the base by design.
+"""
 from __future__ import annotations
 
 import sys

@@ -1,4 +1,8 @@
-"""Characterize the fix-breadth command's refusal, reports, and JSON."""
+"""Characterize the fix-breadth command's refusal, reports, and JSON.
+
+Covers existing behaviour: a characterization pins what the code already
+does before a refactor, so every test here passes at the base by design.
+"""
 from __future__ import annotations
 
 import importlib.util

@@ -155,25 +155,27 @@ VERIFIED_EXTRA_LANGUAGES: dict[str, tuple[str, ...]] = {
     "lizard": ("fortran", "kotlin"),
 }
 
+#: Emitted in the order written, never sorted: where it matters the concern
+#: leads (pmd, checkstyle), and the shipped catalog is this order exactly.
 VERIFIED_MEASURES: dict[str, tuple[str, ...]] = {
-    "lizard":      ("complexity", "structure", "metrics", "duplication"),
+    "lizard":      ("complexity", "duplication", "metrics", "structure"),
     "radon":       ("complexity", "metrics"),
-    "ruff":        ("style", "complexity", "dead-code"),
+    "ruff":        ("complexity", "dead-code", "style"),
     # Not "types": fortitude checks that things are *declared*
     # (`implicit none`, `intent`, kind parameters), which a reader
     # would take for type-checking. Nothing type-checks Fortran here.
-    "fortitude":   ("style", "dead-code"),
+    "fortitude":   ("dead-code", "style"),
     "jscpd":       ("duplication",),
     "pylint":      ("structure", "style"),
     "mypy":        ("types",),
-    "flake8":      ("style", "complexity"),
+    "flake8":      ("complexity", "style"),
     "vulture":     ("dead-code",),
-    "eslint":      ("style", "complexity", "structure"),
+    "eslint":      ("complexity", "structure", "style"),
     "complexipy":  ("complexity",),
     "interrogate": ("documentation",),
     "pydocstyle":  ("documentation", "style"),
     "cohesion":    ("structure",),
-    "multimetric": ("metrics", "complexity", "documentation"),
+    "multimetric": ("complexity", "documentation", "metrics"),
     # The concern first ("complexity" is what `decide()` intersects with
     # a configured concern pool), then the concepts it is served by — a
     # concepts-only tuple dropped PMD from a complexity-only pool
@@ -181,7 +183,7 @@ VERIFIED_MEASURES: dict[str, tuple[str, ...]] = {
     "pmd":         ("complexity", "cognitive_complexity", "cyclomatic_complexity"),
     "checkstyle":  ("style", "documentation"),
     "spotbugs":    ("style",),
-    "cloc": ("metrics", "documentation"),
+    "cloc":        ("documentation", "metrics"),
     "wily":        ("metrics",),
 }
 
@@ -303,7 +305,7 @@ def _license_fields(record: dict[str, Any]) -> dict[str, Any]:
 def _project_fields(slug: str) -> dict[str, Any]:
     """The columns that are this project's own claims, not the source's."""
     return {
-        "measures": sorted(VERIFIED_MEASURES.get(slug, ())),
+        "measures": list(VERIFIED_MEASURES.get(slug, ())),
         "tier": VERIFIED_TIERS.get(slug, "all"),
         "adapter": "implemented" if slug in IMPLEMENTED_ADAPTERS else "none",
     }
@@ -352,7 +354,7 @@ def _local_entry(extra: dict[str, Any]) -> dict[str, Any]:
         "categories": extra["categories"],
         "languages": extra["languages"],
         "upstream_tags": extra["concerns"],
-        "measures": sorted(VERIFIED_MEASURES.get(extra["slug"], ())),
+        "measures": list(VERIFIED_MEASURES.get(extra["slug"], ())),
         "security_only": False,
         "source": extra["source"],
         "tier": VERIFIED_TIERS.get(extra["slug"], "all"),

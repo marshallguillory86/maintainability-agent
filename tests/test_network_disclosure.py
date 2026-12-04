@@ -88,6 +88,9 @@ def _http_import_offenders() -> list[str]:
 def test_no_module_imports_an_http_client() -> None:
     """The class: the agent has no way to talk to the internet itself.
 
+    Covers existing behaviour: split below the hotspot line by a refactor;
+    the assertions are the ones it had.
+
     Not one file — every module, so the lint covers the module added
     next month. `socket` alone is not forbidden (stdlib neighbours use
     it indirectly); *connecting* is, and the call lint below holds that.

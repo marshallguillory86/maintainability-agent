@@ -2,6 +2,9 @@
 
 These tests use exact literals because the current line masking and range
 boundaries are the behavior that the refactor must preserve.
+
+Covers existing behaviour: a characterization pins what the code already
+does, so every test here passes at the base by design.
 """
 
 from __future__ import annotations

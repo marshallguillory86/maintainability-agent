@@ -81,6 +81,9 @@ def _assert_measured_rows(plan: str) -> None:
 def test_the_release_plan_table_is_measured_not_remembered() -> None:
     """D62: the plan's own warning, enforced instead of hoped for.
 
+    Covers existing behaviour: split below the hotspot line by a refactor;
+    the assertions are the ones it had.
+
     Its header says a previous version of this table "survived
     fifty-five commits past the point it stopped being true". It then
     did it again — last tag 0.7.0 recorded while v0.9.1 was shipped,

@@ -6703,7 +6703,7 @@ Two steps are added to the already-required authorship job, so they are enforced
 - **Commit messages name only the commit identity.** Any address in a commit message, merges included, other than the repository's commit identity fails the pull request. It is an allowlist, so it catches a trailer for any address rather than a list of known ones.
 - **No forbidden term in the change.** Terms that must never appear live in a repository secret, not in the tree, so the check does not publish what it guards. It reads each commit's identity fields and message and every added line, reports a match by commit or file without printing the text, and fails closed when the secret is unset.
 
-*Closing tests:* `test_a_trailer_naming_another_address_fails`, `test_a_forbidden_term_in_a_message_fails_in_any_case`, `test_a_forbidden_term_added_to_a_file_fails_without_printing_it` and `test_the_forbidden_term_check_fails_closed_without_the_secret` in `tests/test_authorship_gates.py`.
+*Closing tests:* `test_a_trailer_naming_another_address_fails` in `tests/test_authorship_gates.py`; `test_a_forbidden_term_in_a_message_fails_in_any_case`, `test_a_forbidden_term_added_to_a_file_fails_without_printing_it` and `test_the_forbidden_term_check_fails_closed_without_the_secret` in `tests/test_authorship_gates_forbidden_terms.py`.
 
 *Mutation:* the trailer check narrowed back to `--no-merges` passes every named case and lets a merge message carry an address, which is outside the sample those tests name; the term check reading only the diff and not the message fails the message case; dropping the empty-secret guard turns the unset secret into a clean pass and fails the fail-closed case.
 
@@ -8803,7 +8803,7 @@ proved nothing. It runs in the required "Commit identity and signatures" job.
 `tests/test_no_private_names.py`, beside a name in a file, a path or a commit
 message being found in any case, the report never repeating it, and no names
 failing; and `test_a_name_already_in_the_tree_fails_though_the_change_never_touched_it`
-in `tests/test_authorship_gates.py`, which runs the CI step itself.
+in `tests/test_authorship_gates_forbidden_terms.py`, which runs the CI step itself.
 
 Binary files are read as well: each member of a zip (a .docx, .xlsx or
 .pptx is one), otherwise the file's bytes.

@@ -288,6 +288,9 @@ def _assert_history_window_is_disclosed(default_since: str) -> None:
 def test_the_history_window_is_disclosed_as_clock_relative() -> None:
     """P1 is true within a run and false across days; it must say so.
 
+    Covers existing behaviour: split below the hotspot line by a refactor;
+    the assertions are the ones it had.
+
     `DEFAULT_SINCE` is a *relative* expression, resolved by git against
     the wall clock at the moment the audit runs. So an unchanged tree
     audited on two different days can report different churn, hotspot,

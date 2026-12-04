@@ -1,8 +1,8 @@
 # S2 — The citation that names nothing
 
-Version 0.1.0 · 2026-12-04 · Owner: Marshall Guillory · Status: **Frozen acceptance bar** (pre-registered before any result exists; approved for building by the product owner 2026-12-04)
+Version 0.2.0 · 2026-12-04 · Owner: Marshall Guillory · Status: **Measured: bar missed; the detector does not ship**
 
-Changelog: 0.1.0 the detection rule, the labelling rule and the precision bar, frozen before the prototype is run.
+Changelog: 0.2.0 measured the frozen sample and recorded that the acceptance bar was missed; 0.1.0 froze the detection rule, labelling rule and precision bar before the prototype was run.
 
 **Genre: pre-registered contract.** This fixes the rule, corpus, labels and acceptance bar before any result exists. It is not a precision result.
 
@@ -74,3 +74,17 @@ Other languages; Markdown and other documentation files; resolving a name to a s
 ## 8. Tests
 
 Planned only if the bar is met: the D152 shape (a docstring citing a function the tree does not define) must fire; every excluded class in section 4 must not fire; a name defined anywhere in the tree must not fire; and determinism and the byte-identical scored audit must hold.
+
+## 9. Result
+
+The labelled sample contains 50 hits from the 13-repository corpus, with 4 true positives and 46 false positives. Precision was **0.08** (4/50), against the frozen bar of **0.95 on at least 50 labelled hits**. The 1,887 total hits were distributed as follows: ansible 202, django 119, fastapi 37, flask 36, hackingtool 2, keras 187, localstack 71, manim 11, models 256, scrapy 46, transformers 871, youtube-dl 18 and yt-dlp 31.
+
+The false-positive classes were:
+
+- **external-system: names a function, class or field of another program or library the passage is about** (16): `requestUri` is a botocore/AWS service-model field; it appears in the repository's JSON service specs.
+- **data-key-or-value: a configuration key, protocol field, dictionary key or string value, not a code entity** (9): `URIs` is a field of the Debian sources.list format, quoted from its man page.
+- **url-or-address: a host name or e-mail domain read as a dotted module path** (8): `fastapi.tiangolo.com` is the documentation host inside a Markdown link.
+- **prose-name: a shape dimension, mathematical symbol or descriptive name, not a code entity** (7): `time_length` names a tensor dimension in a shape description.
+- **example-or-placeholder: an illustrative name in an example** (6): `get_FIELD_display()` stands for Django's per-field get_<field>_display() methods, generated at runtime from _get_FIELD_display.
+
+Under [ADR 014](../adr-014-absence-as-evidence.md), resolution by name inside the tree cannot tell a name the tree should define from one that belongs to an external system, a data format or prose. The bar was missed, so the detector does not ship. A re-measurement needs a new rule and a fresh seed in a new version of this note, per section 5; none is scheduled.

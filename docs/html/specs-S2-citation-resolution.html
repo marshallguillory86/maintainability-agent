@@ -13,11 +13,12 @@
 <li><a href="#6-invariants">6. Invariants</a></li>
 <li><a href="#7-out-of-scope">7. Out of scope</a></li>
 <li><a href="#8-tests">8. Tests</a></li>
+<li><a href="#9-result">9. Result</a></li>
 </ul>
 </div>
 </aside>
-<main><div class="meta">Reference</div><h1>S2 — The citation that names nothing</h1><p>Version 0.1.0 · 2026-12-04 · Owner: Marshall Guillory · Status: <strong>Frozen acceptance bar</strong> (pre-registered before any result exists; approved for building by the product owner 2026-12-04)</p>
-<p>Changelog: 0.1.0 the detection rule, the labelling rule and the precision bar, frozen before the prototype is run.</p>
+<main><div class="meta">Reference</div><h1>S2 — The citation that names nothing</h1><p>Version 0.2.0 · 2026-12-04 · Owner: Marshall Guillory · Status: <strong>Measured: bar missed; the detector does not ship</strong></p>
+<p>Changelog: 0.2.0 measured the frozen sample and recorded that the acceptance bar was missed; 0.1.0 froze the detection rule, labelling rule and precision bar before the prototype was run.</p>
 <p><strong>Genre: pre-registered contract.</strong> This fixes the rule, corpus, labels and acceptance bar before any result exists. It is not a precision result.</p>
 <h2 id="1-purpose">1. Purpose</h2>
 <p><a href="roadmap.html">Roadmap</a>, “Claims without warrant,” item 1, is specimen D152: three docstrings named <code>opted_in_command</code> as the reader that made a design safe; the function did not exist. A function name in a docstring is indistinguishable from a function. This finding reports a docstring or comment that names a code entity the repository does not contain.</p>
@@ -66,5 +67,16 @@
 <p>Other languages; Markdown and other documentation files; resolving a name to a specific scope or signature (resolution is by name only); roadmap items 2 to 5 in “Claims without warrant.”</p>
 <h2 id="8-tests">8. Tests</h2>
 <p>Planned only if the bar is met: the D152 shape (a docstring citing a function the tree does not define) must fire; every excluded class in section 4 must not fire; a name defined anywhere in the tree must not fire; and determinism and the byte-identical scored audit must hold.</p>
+<h2 id="9-result">9. Result</h2>
+<p>The labelled sample contains 50 hits from the 13-repository corpus, with 4 true positives and 46 false positives. Precision was <strong>0.08</strong> (4/50), against the frozen bar of <strong>0.95 on at least 50 labelled hits</strong>. The 1,887 total hits were distributed as follows: ansible 202, django 119, fastapi 37, flask 36, hackingtool 2, keras 187, localstack 71, manim 11, models 256, scrapy 46, transformers 871, youtube-dl 18 and yt-dlp 31.</p>
+<p>The false-positive classes were:</p>
+<ul>
+<li><strong>external-system: names a function, class or field of another program or library the passage is about</strong> (16): <code>requestUri</code> is a botocore/AWS service-model field; it appears in the repository's JSON service specs.</li>
+<li><strong>data-key-or-value: a configuration key, protocol field, dictionary key or string value, not a code entity</strong> (9): <code>URIs</code> is a field of the Debian sources.list format, quoted from its man page.</li>
+<li><strong>url-or-address: a host name or e-mail domain read as a dotted module path</strong> (8): <code>fastapi.tiangolo.com</code> is the documentation host inside a Markdown link.</li>
+<li><strong>prose-name: a shape dimension, mathematical symbol or descriptive name, not a code entity</strong> (7): <code>time_length</code> names a tensor dimension in a shape description.</li>
+<li><strong>example-or-placeholder: an illustrative name in an example</strong> (6): <code>get_FIELD_display()</code> stands for Django's per-field get_<field>_display() methods, generated at runtime from _get_FIELD_display.</li>
+</ul>
+<p>Under <a href="adr-014-absence-as-evidence.html">ADR 014</a>, resolution by name inside the tree cannot tell a name the tree should define from one that belongs to an external system, a data format or prose. The bar was missed, so the detector does not ship. A re-measurement needs a new rule and a fresh seed in a new version of this note, per section 5; none is scheduled.</p>
 <footer>Rendered from <code>docs/specs/S2-citation-resolution.md</code> in the maintainability-agent repository. The markdown is the source of truth.</footer>
 </main></div></body></html>

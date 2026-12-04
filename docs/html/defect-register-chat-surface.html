@@ -245,7 +245,7 @@
 <li><a href="#d236-closed-a-directory-that-vanished-mid-walk-crashed-the-whole-audit-medium">D236 — Closed: a directory that vanished mid-walk crashed the whole audit (Medium)</a></li>
 <li><a href="#d237-closed-the-falsifier-prover-imported-new-tools-from-the-original-checkout-high">D237 — Closed: the falsifier prover imported new tools from the original checkout (High)</a></li>
 <li><a href="#d238-closed-swift-test-files-were-read-as-production-code-high">D238 — Closed: Swift test files were read as production code (High)</a></li>
-<li><a href="#d239-built-not-yet-released-no-test-switched-accounts-on-one-client-high">D239 — Built, not yet released: no test switched accounts on one client (High)</a></li>
+<li><a href="#d239-closed-no-test-switched-accounts-on-one-client-high">D239 — Closed: no test switched accounts on one client (High)</a></li>
 <li><a href="#d240-closed-capped-report-lists-hid-findings-from-machine-consumers-high">D240 — Closed: capped report lists hid findings from machine consumers (High)</a></li>
 </ul>
 </li>
@@ -7879,7 +7879,7 @@ must be tests and eight look-alikes that must not, in one test so the guard
 cannot pass without the fix.</p>
 <p><em>Mutation:</em> with the Swift rule removed, both tests fail, and the end-to-end case
 reports 0 test files.</p>
-<h3 id="d239-built-not-yet-released-no-test-switched-accounts-on-one-client-high">D239 — Built, not yet released: no test switched accounts on one client (High)</h3>
+<h3 id="d239-closed-no-test-switched-accounts-on-one-client-high">D239 — Closed: no test switched accounts on one client (High)</h3>
 <p>A field audit found that a suite could have two-account server tests while never
 checking what happens to device data after sign-out. The missing check matters
 when accounts, device storage and a sync path are present: content left on a
@@ -7895,6 +7895,10 @@ score.</p>
 <code>test_client_account_switch_satisfies_the_check</code> and
 <code>test_without_client_storage_the_check_is_silent</code> are the two must-not-fire
 tests in <code>tests/test_account_switch_is_tested.py</code>.</p>
+<p><em>Mutation:</em> with <code>_switches_accounts</code> accepting every client test, so a suite
+that never switches accounts reads as one that does, five tests fail, among
+them <code>test_fires_with_exact_finding_contract</code>; the must-not-fire pair still
+pass, which is why the closing test names both sides.</p>
 <h3 id="d240-closed-capped-report-lists-hid-findings-from-machine-consumers-high">D240 — Closed: capped report lists hid findings from machine consumers (High)</h3>
 <p>Found on 2026-12-04. Report lists were cut to their display lengths — 50 for
 function hotspots, 25 for largest files, duplicate blocks, near duplicates and
@@ -7910,13 +7914,14 @@ only warn/fail rows there. Machine consumers read the display rows and then the
 overflow, and displays say "Showing N of M" when they cut a list. The pattern
 matches the comprehension form; this repository's config overrides
 <code>risk_patterns</code>, so its self-audit does not run it.</p>
-<p><em>Closing test:</em> <code>test_no_silent_truncation_machine.py</code> names
-<code>test_machine_sarif_keeps_every_finding</code> and
-<code>test_machine_baseline_and_fail_on_new_keep_the_tail</code>, and
-<code>test_score_and_summary_match_current_golden</code> holds the score and summary to a
-golden taken before the fix. <code>test_no_silent_truncation_display.py</code> names
+<p><em>Closing tests:</em> <code>test_machine_sarif_keeps_every_finding</code> and
+<code>test_machine_baseline_and_fail_on_new_keep_the_tail</code> in
+<code>tests/test_no_silent_truncation_machine.py</code>, beside
+<code>test_score_and_summary_match_current_golden</code>, which holds the score and
+summary to a golden taken before the fix; and
 <code>test_display_surfaces_disclose_each_bound</code> and
-<code>test_shipped_silent_truncation_pattern_only_flags_return_cuts</code>.</p>
+<code>test_shipped_silent_truncation_pattern_only_flags_return_cuts</code> in
+<code>tests/test_no_silent_truncation_display.py</code>.</p>
 <p><em>Mutation:</em> with the consumers reading the display lists, the SARIF/baseline
 tests fail 50 vs 60.</p>
 <h2 id="disposition">Disposition</h2>
@@ -7925,7 +7930,7 @@ baselines, <code>--fail-on-new</code> and scan history while displays gave no in
 of the cut; <code>beyond_display_cap</code> now carries the rest, machine consumers read
 the complete lists, displays say "Showing N of M", and the risk pattern catches
 the comprehension form.</p>
-<p>D239 built, not yet released: the report identifies repositories with account handlers, device storage and sync but no client test that switches identities and checks device data; it does not move the score.</p>
+<p>D239 closed on 2026-12-04: the report identifies repositories with account handlers, device storage and sync but no client test that switches identities and checks device data; it does not move the score.</p>
 <p>D238 closed on 2026-11-25: Swift test files (<code>FooTests.swift</code>, and files in a <code>FooTests/</code> Xcode target) were counted as production, so a tested iOS app scored 0.0 on test presence; <code>is_test_path</code> now reads both conventions on <code>.swift</code> files only, and pairing is left as it was. It moves Swift corpus readings, so it rides the next recalibration.</p>
 <p>D237 closed on 2026-10-31: the falsifier prover's base run could import a
 new tool from the original checkout's <code>tools/</code>, so eight falsifiers passed

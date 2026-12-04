@@ -81,6 +81,11 @@ def test_prompt_names_finding_paths_and_remediation(tmp_path: Path) -> None:
 
 
 def test_prompt_omits_satisfied_account_switch(tmp_path: Path) -> None:
+    """A repository whose client test switches accounts gets no prompt line.
+
+    Covers existing behaviour: a must-not-fire case; before the check existed
+    nothing was printed, so it passes at the base by design.
+    """
     from maintainability_audit.prompts import render_ai_prompt
 
     assert MESSAGE not in render_ai_prompt(_report(_fixture(tmp_path, "client_test")))

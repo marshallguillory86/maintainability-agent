@@ -9109,7 +9109,7 @@ cannot pass without the fix.
 *Mutation:* with the Swift rule removed, both tests fail, and the end-to-end case
 reports 0 test files.
 
-### D239 — Built, not yet released: no test switched accounts on one client (High)
+### D239 — Closed: no test switched accounts on one client (High)
 
 A field audit found that a suite could have two-account server tests while never
 checking what happens to device data after sign-out. The missing check matters
@@ -9129,6 +9129,11 @@ score.
 `test_without_client_storage_the_check_is_silent` are the two must-not-fire
 tests in `tests/test_account_switch_is_tested.py`.
 
+*Mutation:* with `_switches_accounts` accepting every client test, so a suite
+that never switches accounts reads as one that does, five tests fail, among
+them `test_fires_with_exact_finding_contract`; the must-not-fire pair still
+pass, which is why the closing test names both sides.
+
 ### D240 — Closed: capped report lists hid findings from machine consumers (High)
 
 Found on 2026-12-04. Report lists were cut to their display lengths — 50 for
@@ -9147,13 +9152,14 @@ overflow, and displays say "Showing N of M" when they cut a list. The pattern
 matches the comprehension form; this repository's config overrides
 `risk_patterns`, so its self-audit does not run it.
 
-*Closing test:* `test_no_silent_truncation_machine.py` names
-`test_machine_sarif_keeps_every_finding` and
-`test_machine_baseline_and_fail_on_new_keep_the_tail`, and
-`test_score_and_summary_match_current_golden` holds the score and summary to a
-golden taken before the fix. `test_no_silent_truncation_display.py` names
+*Closing tests:* `test_machine_sarif_keeps_every_finding` and
+`test_machine_baseline_and_fail_on_new_keep_the_tail` in
+`tests/test_no_silent_truncation_machine.py`, beside
+`test_score_and_summary_match_current_golden`, which holds the score and
+summary to a golden taken before the fix; and
 `test_display_surfaces_disclose_each_bound` and
-`test_shipped_silent_truncation_pattern_only_flags_return_cuts`.
+`test_shipped_silent_truncation_pattern_only_flags_return_cuts` in
+`tests/test_no_silent_truncation_display.py`.
 
 *Mutation:* with the consumers reading the display lists, the SARIF/baseline
 tests fail 50 vs 60.
@@ -9166,7 +9172,7 @@ of the cut; `beyond_display_cap` now carries the rest, machine consumers read
 the complete lists, displays say "Showing N of M", and the risk pattern catches
 the comprehension form.
 
-D239 built, not yet released: the report identifies repositories with account handlers, device storage and sync but no client test that switches identities and checks device data; it does not move the score.
+D239 closed on 2026-12-04: the report identifies repositories with account handlers, device storage and sync but no client test that switches identities and checks device data; it does not move the score.
 
 D238 closed on 2026-11-25: Swift test files (`FooTests.swift`, and files in a `FooTests/` Xcode target) were counted as production, so a tested iOS app scored 0.0 on test presence; `is_test_path` now reads both conventions on `.swift` files only, and pairing is left as it was. It moves Swift corpus readings, so it rides the next recalibration.
 

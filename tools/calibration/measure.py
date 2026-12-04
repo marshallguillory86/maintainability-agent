@@ -315,6 +315,12 @@ MEASUREMENT_PATH = (
 #: Reachable from the list above and deliberately not in it, each with the
 #: reason it cannot move a stored row.
 NOT_FINGERPRINTED: dict[str, str] = {
+    "_display_caps": (
+        "decides how many rows of each report list are shown and keeps the "
+        "rest beside them (D240); scores are computed before any cut, "
+        "calibration reads no report list, and "
+        "`test_score_and_summary_match_current_golden` holds the score fixed"
+    ),
     "_pipeline_results": (
         "reads SARIF files the developer's own pipeline wrote (Decision 17); "
         "it adds coverage rows and listed findings and no measurement, and the "

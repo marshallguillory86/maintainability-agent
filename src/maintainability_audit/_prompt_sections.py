@@ -17,6 +17,10 @@ The public names are re-exported from `prompts`, so no caller changes.
 That is available here and was not for `evidence`, whose split had to
 move a name outright: `evidence` is the one module in this package that
 imports nothing, and a re-export would have been an import.
+
+The per-class lists with their own caveat — near-duplicates, dead code,
+competing libraries — moved on to `_prompt_finding_sections` when this
+module in turn crossed the 600-line warn level.
 """
 from __future__ import annotations
 
@@ -30,22 +34,16 @@ from ._handoff import (
     withheld_targets,
 )
 from ._hotspots import hotspot_measure, hotspot_name
+from ._prompt_finding_sections import (
+    bulleted_section,
+    dead_code_section,
+    idiom_section,
+    near_duplicate_section,
+)
 from ._security_work_order import KEY as SECURITY_WORK_ORDER
 from ._security_work_order import severity_counts
 from ._tdd_view import tdd_sentences
 from ._work_order_view import other_sites
-
-
-def _refused(withheld: set[Any] | None, finding: dict[str, Any]) -> bool:
-    """Whether the bounded prompt already refused this finding (D207).
-
-    `None` rather than an empty set is the "nobody asked" case: these
-    section builders are public and called directly by tests and by
-    other skins, and a caller that passes nothing gets the list it always
-    got. Only `prompt_focus_sections`, which renders beside the paragraph
-    that says "Do not attempt them here", passes the set.
-    """
-    return bool(withheld) and is_withheld(withheld, finding)
 
 
 def prompt_tdd_section(report: dict[str, Any]) -> list[str]:
@@ -387,6 +385,20 @@ def prompt_pressure_section(score: dict[str, Any], present: Any = None) -> list[
         # The grade blockers still render below: those say *why* no
         # number was issued, which is exactly what this reader needs.
         return [*view.unanchored_caveat(score, present), *_grade_blocker_lines(score)]
+    # Unanchored languages are provisional here too, elevated or not.
+    lines: list[str] = view.unanchored_caveat(score, present)
+    lines.extend(_dimension_lines(score))
+    lines.extend(_grade_blocker_lines(score))
+    return lines
+
+
+def _dimension_lines(score: dict[str, Any]) -> list[str]:
+    """The elevated dimensions worst first, or the sentence that none is.
+
+    Split out of `prompt_pressure_section` for this project's own
+    function-length gate; the scored-or-not decision stays there, and
+    this holds only what a scored run says about its dimensions.
+    """
     dimensions = score.get("dimensions") or {}
     elevated = sorted(
         # `is not None` first: an unmeasured dimension is legitimate --
@@ -397,31 +409,24 @@ def prompt_pressure_section(score: dict[str, Any], present: Any = None) -> list[
          if value is not None and value > 1.0),
         key=lambda item: -item[1],
     )
-    # Unanchored languages are provisional here too, elevated or not.
-    lines: list[str] = view.unanchored_caveat(score, present)
     if elevated:
-        lines.extend(
-            [
-                "Where this repo is worse than typical real-world code",
-                f"(1.0x = the median of a mature open-source corpus of "
-                f"{corpus_span(score)}; elevated dimensions only):",
-                "",
-            ]
-        )
-        lines.extend(f"- **{name}** at {value}x — {DIMENSION_GUIDANCE.get(name, '')}" for name, value in elevated)
-        lines.append("")
-        lines.append(f"Start with `{elevated[0][0]}`. It is the dimension costing this repo the most.")
-        lines.append("")
-    elif dimensions:
-        lines.extend(
-            [
-                "No dimension exceeds what a mature open-source codebase carries. "
-                "Prefer leaving this repo alone over manufacturing work; fix only findings listed below.",
-                "",
-            ]
-        )
-    lines.extend(_grade_blocker_lines(score))
-    return lines
+        return [
+            "Where this repo is worse than typical real-world code",
+            f"(1.0x = the median of a mature open-source corpus of "
+            f"{corpus_span(score)}; elevated dimensions only):",
+            "",
+            *(f"- **{name}** at {value}x — {DIMENSION_GUIDANCE.get(name, '')}" for name, value in elevated),
+            "",
+            f"Start with `{elevated[0][0]}`. It is the dimension costing this repo the most.",
+            "",
+        ]
+    if dimensions:
+        return [
+            "No dimension exceeds what a mature open-source codebase carries. "
+            "Prefer leaving this repo alone over manufacturing work; fix only findings listed below.",
+            "",
+        ]
+    return []
 
 
 def _grade_blocker_lines(score: dict[str, Any]) -> list[str]:
@@ -474,6 +479,57 @@ def test_honesty_sections(report: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _listed(withheld: set[Any], escalated: set[str], item: dict[str, Any],
+            identity: Any) -> bool:
+    """Whether a focus-list item survives both withholding clauses.
+
+    One predicate for every category that carries an identity, so the
+    escalated clause and the withheld clause cannot again be applied to
+    some categories and not others (D207).
+    """
+    return identity not in escalated and not is_withheld(withheld, item, identity)
+
+
+def _identified_sections(report: dict[str, Any], escalated: set[str],
+                         withheld: set[Any]) -> list[str]:
+    """The hotspot, large-file and risk lists, each item looked up by identity.
+
+    Split out of `prompt_focus_sections` for this project's own length
+    and complexity gates. These three are together because they are the
+    categories whose items the history numbers, so each is checked
+    against `escalated` by its recorded identity.
+    """
+    from ._identity import declaration_identities, file_fingerprint, risk_identities
+
+    # Looked up, not rebuilt. `escalated` holds identities the history
+    # recorded, so anything compared against it has to be numbered over
+    # the same population — a hotspot that only warns has no identity
+    # here, and cannot be escalated, so `None` correctly stays listed.
+    identities = declaration_identities(report)
+    risk_ids = risk_identities(report)
+    hotspot_lines = [
+        f"`{i['path']}:{i['start_line']}` {hotspot_name(i)} ({hotspot_measure(i)})."
+        for i in report["function_hotspots"][:10]
+        if _listed(withheld, escalated, i, identities.get((i["path"], i["name"], i["start_line"])))
+    ]
+    large_files = [
+        f"`{i['path']}` has {i['lines']} lines ({i['status']})."
+        for i in report["largest_files"][:10]
+        if i["status"] in {"warn", "fail"}
+        and _listed(withheld, escalated, i, file_fingerprint(i["path"]))
+    ]
+    risks = [
+        f"`{i['path']}:{i['line']}` {i['name']}: {i['text']}"
+        for i in report["risk_findings"][:20]
+        if _listed(withheld, escalated, i, risk_ids.get((i["path"], i["name"], i["line"])))
+    ]
+    return [
+        *bulleted_section("Function hotspots to inspect first:", hotspot_lines),
+        *bulleted_section("Large files to inspect for responsibility splits:", large_files),
+        *bulleted_section("Risk pattern findings to verify:", risks),
+    ]
+
+
 def prompt_focus_sections(report: dict[str, Any]) -> list[str]:
     """The inspect-first lists, minus everything the prompt withheld.
 
@@ -489,41 +545,12 @@ def prompt_focus_sections(report: dict[str, Any]) -> list[str]:
     `e88b429` had already fixed it once — for risk findings alone,
     from the instance rather than from the claim.
     """
-    from ._identity import declaration_identities, file_fingerprint, risk_identities
-
     escalated = _escalated_fingerprints(report)
     # Every target the bounded prompt refused, under both clauses.
     withheld = withheld_targets(report, escalated)
-    # Looked up, not rebuilt. `escalated` holds identities the history
-    # recorded, so anything compared against it has to be numbered over
-    # the same population — a hotspot that only warns has no identity
-    # here, and cannot be escalated, so `None` correctly stays listed.
-    identities = declaration_identities(report)
-    risk_ids = risk_identities(report)
     lines: list[str] = []
     lines.extend(bulleted_section("Start with these hard gates:", report["hard_gate_failures"]))
-    hotspot_lines = [
-        f"`{i['path']}:{i['start_line']}` {hotspot_name(i)} ({hotspot_measure(i)})."
-        for i in report["function_hotspots"][:10]
-        if identities.get((i["path"], i["name"], i["start_line"])) not in escalated
-        and not is_withheld(withheld, i, identities.get((i["path"], i["name"], i["start_line"])))
-    ]
-    lines.extend(bulleted_section("Function hotspots to inspect first:", hotspot_lines))
-    large_files = [
-        f"`{i['path']}` has {i['lines']} lines ({i['status']})."
-        for i in report["largest_files"][:10]
-        if i["status"] in {"warn", "fail"}
-        and file_fingerprint(i["path"]) not in escalated
-        and not is_withheld(withheld, i, file_fingerprint(i["path"]))
-    ]
-    lines.extend(bulleted_section("Large files to inspect for responsibility splits:", large_files))
-    risks = [
-        f"`{i['path']}:{i['line']}` {i['name']}: {i['text']}"
-        for i in report["risk_findings"][:20]
-        if risk_ids.get((i["path"], i["name"], i["line"])) not in escalated
-        and not is_withheld(withheld, i, risk_ids.get((i["path"], i["name"], i["line"])))
-    ]
-    lines.extend(bulleted_section("Risk pattern findings to verify:", risks))
+    lines.extend(_identified_sections(report, escalated, withheld))
     lines.extend(test_honesty_sections(report))
     dupes = [
         f"Repeated block appears {i['count']} times near: {', '.join(i['locations'][:5])}"
@@ -535,109 +562,6 @@ def prompt_focus_sections(report: dict[str, Any]) -> list[str]:
     lines.extend(dead_code_section(report, withheld))
     lines.extend(idiom_section(report, withheld))
     return lines
-
-
-def idiom_section(report: dict[str, Any], withheld: set[Any] | None = None) -> list[str]:
-    """Two libraries doing one job, with the minority usage named.
-
-    Consolidating on the majority library is usually right, and naming
-    which one is in the minority is what makes the finding actionable.
-    But this is the finding most likely to be a deliberate migration
-    caught mid-flight, so the instruction is to check intent first.
-    """
-    findings = [f for f in report.get("divergent_idioms") or []
-                if not _refused(withheld, f)]
-    if not findings:
-        return []
-    items = []
-    for item in findings:
-        packages = ", ".join(f"`{p['package']}` in {p['files']} file(s)" for p in item["packages"])
-        minority = item["packages"][-1]
-        items.append(
-            f"**{item['concern']}** is served by {packages}. The least-used is "
-            f"`{minority['package']}` — for example `{minority['example']}`."
-        )
-    lines = bulleted_section("Competing libraries for one concern:", items)
-    lines.extend(
-        [
-            "Consolidating on the majority library is usually right, but confirm this is not a "
-            "migration in progress before moving anything. If it is deliberate — a deprecated path "
-            "being retired, or a genuine capability difference — say so and leave it.",
-            "",
-        ]
-    )
-    return lines
-
-
-def dead_code_section(report: dict[str, Any], withheld: set[Any] | None = None) -> list[str]:
-    """Debris an agent can delete outright, with the caveat that matters.
-
-    Every entry is private and unreferenced, so deletion is usually safe.
-    "Usually" is doing real work there: a name reached only through
-    dynamic dispatch looks identical to a dead one from the outside, so
-    the instruction is to verify before removing rather than to trust the
-    finding.
-    """
-    findings = [f for f in report.get("dead_code") or []
-                if not _refused(withheld, f)]
-    if not findings:
-        return []
-    items = [
-        f"`{item['path']}:{item['start_line']}` `{item['name']}` ({item['lines']} lines) is private "
-        "and referenced nowhere in the repository"
-        for item in findings[:10]
-    ]
-    lines = bulleted_section("Unreferenced private declarations — candidates for deletion:", items)
-    lines.extend(
-        [
-            "Confirm each one before deleting. A name reached only through dynamic dispatch — "
-            "`getattr`, a string-keyed lookup table, a framework that resolves by convention — "
-            "is indistinguishable from a dead one here. If a finding is reachable that way, say so "
-            "and leave it.",
-            "",
-        ]
-    )
-    return lines
-
-
-def near_duplicate_section(report: dict[str, Any], withheld: set[Any] | None = None) -> list[str]:
-    """Name the existing helper each near-copy should collapse into.
-
-    This is the one finding that comes with its own fix. "There is
-    duplication" is not actionable; "``toAtomicAmount`` at
-    ``TradeTicket.tsx:862`` already does this" is. Cross-file pairs lead,
-    because those are the ones where the second copy was written by
-    someone — or something — that did not know the first existed.
-    """
-    findings = [f for f in report.get("near_duplicates") or []
-                if not _refused(withheld, f)]
-    if not findings:
-        return []
-    ordered = sorted(findings, key=lambda item: (not item.get("cross_file"), -item["similarity"]))
-    items = [
-        f"`{item['path']}:{item['start_line']}` `{item['name']}` is {item['similarity']:.0%} identical to "
-        f"`{item['duplicate_of']['name']}` at `{item['duplicate_of']['path']}:{item['duplicate_of']['start_line']}`"
-        + (" (different file — likely written without knowing the first existed)" if item.get("cross_file") else "")
-        for item in ordered[:10]
-    ]
-    lines = bulleted_section(
-        "Near-duplicate logic — prefer reusing the existing declaration over keeping both:", items
-    )
-    lines.extend(
-        [
-            "Collapse a pair only when both copies genuinely represent the same responsibility. "
-            "Two functions that merely look alike today, and would need to change for different reasons "
-            "tomorrow, should stay separate — say so rather than merging them.",
-            "",
-        ]
-    )
-    return lines
-
-
-def bulleted_section(title: str, items: list[str]) -> list[str]:
-    if not items:
-        return []
-    return [title, "", *[f"- {item}" for item in items], ""]
 
 
 def prompt_deliverable() -> list[str]:

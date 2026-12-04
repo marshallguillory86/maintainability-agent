@@ -284,29 +284,42 @@ def declined_dimensions(
     # declarations" and "declarations measured by built-in detectors" in
     # the same document, which is worse than either alone.
     if after:
-        missing = sorted({c for _language, concepts in after for c in concepts})
-        languages = [language for language, _concepts in after]
-        return ({
-            "dimension": "declarations",
-            "missing_concepts": missing,
-            "languages": languages,
-            "measured_by": "built-in detectors",
-            "reason": (
-                "no analyzer supplied " + ", ".join(missing) + " for "
-                + ", ".join(languages) + ", and a declaration rate built from "
-                "a narrower criterion set is not comparable to the rubric's, "
-                "which fails a declaration on any of the three"
-            ),
-        },)
-
+        return (_declined_entry(after),)
     # Completed rather than declined: the analyzers drove the dimension,
     # and the built-in tier supplied the criteria no analyzer measures.
     # P8 wants that composition visible, because "analyzer readings"
     # alone would credit the pool for the scanner's work — which is the
     # defect D68 filed against this very sentence.
-    filled = sorted({c for _language, concepts in before for c in concepts})
-    languages = [language for language, _concepts in before]
-    return ({
+    return (_completed_entry(before),)
+
+
+def _concepts_and_languages(gaps: Any) -> tuple[list[str], list[str]]:
+    """The missing concepts, sorted and deduplicated, and the languages missing them."""
+    concepts = sorted({c for _language, missing in gaps for c in missing})
+    return concepts, [language for language, _missing in gaps]
+
+
+def _declined_entry(after: Any) -> dict[str, Any]:
+    """The note for a dimension left to the built-in detectors."""
+    missing, languages = _concepts_and_languages(after)
+    return {
+        "dimension": "declarations",
+        "missing_concepts": missing,
+        "languages": languages,
+        "measured_by": "built-in detectors",
+        "reason": (
+            "no analyzer supplied " + ", ".join(missing) + " for "
+            + ", ".join(languages) + ", and a declaration rate built from "
+            "a narrower criterion set is not comparable to the rubric's, "
+            "which fails a declaration on any of the three"
+        ),
+    }
+
+
+def _completed_entry(before: Any) -> dict[str, Any]:
+    """The note for a dimension the analyzers drove and the built-ins completed."""
+    filled, languages = _concepts_and_languages(before)
+    return {
         "dimension": "declarations",
         "missing_concepts": filled,
         "languages": languages,
@@ -319,7 +332,7 @@ def declined_dimensions(
             "the criterion set is complete per declaration, which is what "
             "makes the rate comparable to the rubric's"
         ),
-    },)
+    }
 
 
 @dataclass(frozen=True)
@@ -401,11 +414,19 @@ def _declaration_pressure(
     scored = _scored_units(per_unit, _unit_languages(measurements))
     if scored is None:
         return dict.fromkeys(ANALYZER_DIMENSIONS)
+    return _mean_band_pressure(scored, thresholds)
 
-    # Banded, not counted (ADR 008, 3.2): each unit takes the worst band
-    # among its measured concepts — the same `unit_pressure` the built-in
-    # path stores — so complexity 16 and 45 stop being one failure each,
-    # and the two sources cannot drift onto two formulas again.
+
+def _mean_band_pressure(
+    scored: dict[str, dict[str, float]], thresholds: dict[str, Any],
+) -> dict[str, float | None]:
+    """The mean of each eligible unit's worst band, or unmeasured if none has one.
+
+    Banded, not counted (ADR 008, 3.2): each unit takes the worst band
+    among its measured concepts — the same `unit_pressure` the built-in
+    path stores — so complexity 16 and 45 stop being one failure each,
+    and the two sources cannot drift onto two formulas again.
+    """
     from ._bands import unit_pressure
 
     pressures = [

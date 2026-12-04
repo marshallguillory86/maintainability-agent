@@ -137,7 +137,12 @@ def producer_literal(name: str):
 def producer_module():
     """The real tools/build_catalog.py, imported: is_eligible has one source."""
     import importlib.util
+    import sys
 
+    # tools/ must be on sys.path for sibling imports.
+    producer_dir = str(PRODUCER.parent)
+    if producer_dir not in sys.path:
+        sys.path.insert(0, producer_dir)
     spec = importlib.util.spec_from_file_location("build_catalog", PRODUCER)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

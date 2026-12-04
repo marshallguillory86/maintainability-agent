@@ -474,6 +474,19 @@ def test_honesty_sections(report: dict[str, Any]) -> list[str]:
     return lines
 
 
+def prompt_account_switch_section(report: dict[str, Any]) -> list[str]:
+    """The untested client account switch, as evidence printed in every state.
+
+    Not a focus list: a repository with nothing else to fix still has this
+    gap, and the remediation is a test to add, never code to change.
+    """
+    switch = ((report.get("test_honesty") or {}).get("account_switch") or {}).get("findings") or []
+    return bulleted_section(
+        "Untested account switch on one client (report only; add the test only if the task asks):",
+        [f"{i['message']} ({i['severity']}): " + ", ".join(f"`{p}`" for p in i["paths"])
+         + f". {i['remediation']}" for i in switch])
+
+
 def prompt_focus_sections(report: dict[str, Any]) -> list[str]:
     """The inspect-first lists, minus everything the prompt withheld.
 

@@ -24,6 +24,8 @@
 <li><a href="#decision-19-test-honesty-and-spectables-specs-after-ken-pugh">Decision 19: Test honesty and Spectables specs, after Ken Pugh</a></li>
 <li><a href="#decision-20-short-translated-readmes-and-a-badge-row">Decision 20: Short translated READMEs, and a badge row</a></li>
 <li><a href="#decision-21-release-on-a-merged-version-bump">Decision 21: Release on a merged version bump</a></li>
+<li><a href="#decision-22-report-when-no-test-switches-accounts-on-one-client">Decision 22: Report when no test switches accounts on one client</a></li>
+<li><a href="#decision-23-a-new-feature-must-materially-improve-the-tool">Decision 23: A new feature must materially improve the tool</a></li>
 </ul>
 </li>
 <li><a href="#statuses">Statuses</a></li>
@@ -538,6 +540,30 @@ registered against that name; the <code>live</code> name in the cross-repo plan 
 application deploys. This package publishes only from a commit on <code>main</code>,
 behind the owner's required-reviewer approval, and cuts the <code>v*</code> tag after the
 publish; the plan's "only from a <code>v*</code> tag" applies to application deploys.</p>
+<h3 id="decision-22-report-when-no-test-switches-accounts-on-one-client">Decision 22: Report when no test switches accounts on one client</h3>
+<ul>
+<li>Recorded: 2026-12-04</li>
+<li>Status: <strong>Approved by the product owner on 2026-12-04, when he lifted the defects-only order of 2026-10-27 ('you can work on what is needed beyond defects').</strong></li>
+</ul>
+<p>When accounts, device storage and a sync path are present, MA reports if no client test names two identities, signs out or switches accounts, asserts the result, and touches the device store or sync path. These grep-level signals identify a likely gap: server tests using bearer tokens do not exercise data held on the device, where one person's content could be exposed to the next person using it. The report distinguishes stores holding user content from those holding only credentials.</p>
+<p>This is report only: no weight, band, grade or calibration constant moves, on ADR 003's terms, like Decision 19. It is tracked as D239.</p>
+<p>This closes a miss found in the field: the tool graded a repository well, with
+its test-effectiveness pillar satisfied, while that repository shipped a
+cross-account data leak to production because no test exercised an account
+switch on the client. It meets Decision 23's bar by catching that miss.</p>
+<h3 id="decision-23-a-new-feature-must-materially-improve-the-tool">Decision 23: A new feature must materially improve the tool</h3>
+<ul>
+<li>Recorded: 2026-12-04</li>
+<li>Status: <strong>Accepted, stated by the product owner 2026-12-04.</strong></li>
+</ul>
+<p>The product owner's words: "all new features must materially improve MA / SCA".
+Every new feature states what it materially improves, with evidence, before it
+is built: a real miss it catches, a false result it removes, or a user cost it
+cuts. MA is maintainability-agent; SCA is secure-code-agent, its security
+delegate.</p>
+<p>On the same day, he said: "not interested in new languages added at this time,
+unless you have a compelling case". No new language support is added for now;
+adding one requires a compelling case put to the product owner first.</p>
 <h2 id="statuses">Statuses</h2>
 <ul>
 <li><strong>Proposed</strong> — written up with options; not yet decided. May be edited freely.</li>

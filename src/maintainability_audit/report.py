@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from ._account_switch import account_switch
 from ._analyzer_sections import analyzer_sections
 from ._built_ins import record_built_in_counts
 from ._changed_code_policy import changed_code_limits
@@ -566,6 +567,7 @@ def build_report(
     # After the score is sealed: reported, never rubric input (Decision 19).
     report["test_honesty"] = test_honesty(root, source_files, source)
     report["test_honesty"]["spectables"] = spectables(root, config, only_paths)
+    report["test_honesty"]["account_switch"] = account_switch(root, source_files, source)
     # Last, because every item's delta is a rubric recomputation and the
     # rubric needs the scored report to recompute against.
     report["work_order"] = work_order(report, thresholds=config["thresholds"])

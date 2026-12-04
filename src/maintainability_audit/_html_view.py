@@ -428,8 +428,11 @@ def _test_honesty_rows(honesty: dict[str, Any]) -> list[tuple[str, str, str]]:
     rows = [(label, f"{item['path']}:{item['line']}", item["text"])
             for key, label in _HONESTY_KINDS for item in honesty.get(key) or []]
     specs = honesty.get("spectables") or {}
+    switch = (honesty.get("account_switch") or {}).get("findings") or []
     return rows + [(f"Spectables: {item['check']}", f"{item['path']}:{item['line']}", item["message"])
-                   for item in specs.get("findings") or []]
+                   for item in specs.get("findings") or []] + [
+        (f"{item['message']} ({item['severity']})", ", ".join(item["paths"]), item["remediation"])
+        for item in switch]
 
 
 def _test_honesty_section(report: dict[str, Any]) -> list[str]:

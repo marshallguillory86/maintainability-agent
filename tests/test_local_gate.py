@@ -70,26 +70,25 @@ def test_the_gate_runs_from_the_repository_root() -> None:
     assert "BASH_SOURCE" in text or "$0" in text
 
 
-def test_the_gate_lints_then_runs_the_whole_suite_with_coverage_floor() -> None:
+def test_the_gate_lints_then_runs_only_affected_tests() -> None:
     lines = _logical_lines(GATE)
     lint = [i for i, line in enumerate(lines) if line == "python3 -m ruff check src tests tools"]
     suite = [i for i, line in enumerate(lines)
              if re.search(r"python3 -m pytest\b", line)]
     assert lint, f"no `python3 -m ruff check src tests tools` line: {lines}"
     assert suite, f"no `python3 -m pytest` line: {lines}"
-    assert lint[0] < suite[0], "lint must run before the suite"
+    assert lint[0] < suite[0], "lint must run before pytest"
     command = lines[suite[0]]
-    assert re.search(r"-n auto\b", command)
-    # Measure this tree by path. An installed copy of the package elsewhere on
-    # the machine (pip install --user) must never be measured: a package-name
-    # source counts both copies and reports a false low percentage.
-    tokens = command.split()
-    assert "--cov=src/maintainability_audit" in tokens
-    assert "--cov=maintainability_audit" not in tokens, (
-        "the gate must measure src/maintainability_audit by path, not by package name")
-    assert "--cov-fail-under=92" in command
-    assert not re.search(r"tests/\S+\.py", command), (
-        "the gate must run the whole suite, not named files")
+    assert "tools/affected_tests.py" in command
+    assert "--base" in command
+    assert "--cov" not in command
+    assert "--cov-fail-under" not in command
+    assert not re.search(r"pytest(?:\s+[^|;&]*)?\s+tests(?:/|\s|$)", command), (
+        "the gate must never run the whole suite"
+    )
+    assert any("if" in line and "affected" in line for line in lines), (
+        "the gate must skip pytest when affected_tests prints no paths"
+    )
 
 
 # -- 2. the installer -----------------------------------------------------

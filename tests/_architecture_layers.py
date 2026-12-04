@@ -91,6 +91,10 @@ FOUNDATIONS = {"_metrics_types", "_masking", "_hotspots", "_scan_history", "conf
                # ADR 009's structured identity and matching relation is a
                # foundation shared by the gate, recurrence and presentation.
                "_finding_match",
+               # `_display_caps` says how long each report list is shown and
+               # keeps the rows past it (D240). Every consumer of the complete
+               # finding set reads it, from the gate to the renderers.
+               "_display_caps",
                # `_runner` sits beside `git_tools`: both spawn processes and
                # import nothing internal. `_catalog` is analyzer selection
                # data -- a leaf that reads the shipped catalog and nothing

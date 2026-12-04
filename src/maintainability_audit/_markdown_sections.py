@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import _evidence_view as view
+from ._display_caps import more, showing, showing_of
 
 
 def markdown_table(title: str, headers: list[str], rows: list[list[str]]) -> list[str]:
@@ -132,7 +133,8 @@ def render_risk_markdown(report: dict[str, Any]) -> list[str]:
     rows = []
     for item in report["risk_findings"]:
         rows.append([f"`{item['path']}`", str(item["line"]), item["name"], item["text"].replace("|", "\\|")])
-    return markdown_table("Risk Pattern Findings", ["File", "Line", "Rule", "Text"], rows)
+    table = markdown_table("Risk Pattern Findings", ["File", "Line", "Rule", "Text"], rows)
+    return [*table, *(showing_of(report, "risk_findings") if table else [])]
 
 
 _HONESTY_TABLES = (
@@ -191,11 +193,12 @@ def render_near_duplicate_markdown(report: dict[str, Any]) -> list[str]:
         ]
         for item in report.get("near_duplicates", [])
     ]
-    return markdown_table(
+    table = markdown_table(
         "Near-Duplicate Declarations",
         ["Location", "Declaration", "Duplicates", "Named", "Similarity", "Scope"],
         rows,
     )
+    return [*table, *(showing_of(report, "near_duplicates") if table else [])]
 
 
 def render_idiom_markdown(report: dict[str, Any]) -> list[str]:
@@ -221,7 +224,8 @@ def render_dead_code_markdown(report: dict[str, Any]) -> list[str]:
         [f"`{item['path']}:{item['start_line']}`", f"`{item['name']}`", item["kind"], str(item["lines"])]
         for item in report.get("dead_code", [])
     ]
-    return markdown_table("Unreferenced Private Declarations", ["Location", "Declaration", "Kind", "Lines"], rows)
+    table = markdown_table("Unreferenced Private Declarations", ["Location", "Declaration", "Kind", "Lines"], rows)
+    return [*table, *(showing_of(report, "dead_code") if table else [])]
 
 
 def render_duplicate_markdown(report: dict[str, Any]) -> list[str]:
@@ -229,15 +233,18 @@ def render_duplicate_markdown(report: dict[str, Any]) -> list[str]:
         return []
     lines = ["## Duplicate Blocks", ""]
     for item in report["duplicate_blocks"][:10]:
-        lines.append(f"- Count {item['count']}: " + ", ".join(f"`{loc}`" for loc in item["locations"][:5]))
+        lines.append(f"- Count {item['count']}: " + more([f"`{loc}`" for loc in item["locations"]], 5))
     lines.append("")
-    return lines
+    return [*lines, *showing_of(report, "duplicate_blocks", 10)]
 
 
 def render_external_markdown(report: dict[str, Any]) -> list[str]:
     rows = []
-    for item in report.get("external_findings", [])[:50]:
+    external = report.get("external_findings", [])
+    for item in external[:50]:
         location = f"{item.get('path', '')}:{item.get('line', 1)}"
         message = str(item.get("message", "")).replace("|", "\\|")
         rows.append([item.get("tool", ""), f"`{item.get('rule_id', '')}`", item.get("level", ""), f"`{location}`", message])
-    return markdown_table("External Findings", ["Tool", "Rule", "Level", "Location", "Message"], rows)
+    table = markdown_table("External Findings", ["Tool", "Rule", "Level", "Location", "Message"], rows)
+    return [*table, *showing(len(rows), len(external),
+                             "The complete list is in the JSON report under `external_findings`.")]

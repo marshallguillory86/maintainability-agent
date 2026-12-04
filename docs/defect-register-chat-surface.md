@@ -9109,7 +9109,42 @@ cannot pass without the fix.
 *Mutation:* with the Swift rule removed, both tests fail, and the end-to-end case
 reports 0 test files.
 
+### D240 — Closed: capped report lists hid findings from machine consumers (High)
+
+Found on 2026-12-04. Report lists were cut to their display lengths — 50 for
+function hotspots, 25 for largest files, duplicate blocks, near duplicates and
+dead code, and 100 for risk findings — and every machine consumer read the cut
+list. Code scanning therefore showed 57 alerts against 87 warnings, and past a
+cap a new finding was invisible to `--fail-on-new` and absent from a written
+baseline. `--fail-on-gate` was unaffected. The display surfaces also cut lists
+without saying so, while the silent-truncation risk pattern missed the
+comprehension form used by `report.py`.
+
+The report now keeps each list at display length and carries every row past a
+cap under the optional top-level `beyond_display_cap` key; largest files keep
+only warn/fail rows there. Machine consumers read the display rows and then the
+overflow, and displays say "Showing N of M" when they cut a list. The pattern
+matches the comprehension form; this repository's config overrides
+`risk_patterns`, so its self-audit does not run it.
+
+*Closing test:* `test_no_silent_truncation_machine.py` names
+`test_machine_sarif_keeps_every_finding` and
+`test_machine_baseline_and_fail_on_new_keep_the_tail`, and
+`test_score_and_summary_match_current_golden` holds the score and summary to a
+golden taken before the fix. `test_no_silent_truncation_display.py` names
+`test_display_surfaces_disclose_each_bound` and
+`test_shipped_silent_truncation_pattern_only_flags_return_cuts`.
+
+*Mutation:* with the consumers reading the display lists, the SARIF/baseline
+tests fail 50 vs 60.
+
 ## Disposition
+
+D240 closed on 2026-12-04: capped report lists hid later findings from SARIF,
+baselines, `--fail-on-new` and scan history while displays gave no indication
+of the cut; `beyond_display_cap` now carries the rest, machine consumers read
+the complete lists, displays say "Showing N of M", and the risk pattern catches
+the comprehension form.
 
 D238 closed on 2026-11-25: Swift test files (`FooTests.swift`, and files in a `FooTests/` Xcode target) were counted as production, so a tested iOS app scored 0.0 on test presence; `is_test_path` now reads both conventions on `.swift` files only, and pairing is left as it was. It moves Swift corpus readings, so it rides the next recalibration.
 

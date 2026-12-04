@@ -12,7 +12,8 @@ string comparison.
 Foundations, on purpose. The gate (`baseline`), recurrence
 (`_recurrence`) and presentation (`_identity`) all need the same
 matching rule, and they sit on different sides of the layer graph. The
-only internal import here is `git_tools`, which owns the process rule.
+only internal imports here are `git_tools`, which owns the process rule,
+and `_display_caps`, which holds the rows past each display cap (D240).
 
 What deliberately does not match: a **copy**. An identical body at a new
 path with no git rename is new code that duplicates old code — gluing it
@@ -30,6 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ._display_caps import complete
 from .git_tools import probe_git, run_git
 
 # Enough to make collision fanciful without making a fingerprint
@@ -125,7 +127,7 @@ class Identity:
 
 
 def _failing_hotspots(report: dict[str, Any]) -> list[dict[str, Any]]:
-    return [i for i in report.get("function_hotspots", []) if i["status"] == "fail"]
+    return [i for i in complete(report, "function_hotspots") if i["status"] == "fail"]
 
 
 def _declaration_identities(report: dict[str, Any]) -> list[Identity]:
@@ -145,7 +147,7 @@ def _declaration_identities(report: dict[str, Any]) -> list[Identity]:
 
 
 def _risk_identities(report: dict[str, Any]) -> list[Identity]:
-    risks = list(report.get("risk_findings", []))
+    risks = complete(report, "risk_findings")
     ordinals = ordinals_by(risks, lambda i: (i["path"], i["name"]), lambda i: i["line"])
     return [
         Identity(
@@ -170,7 +172,7 @@ def identities_from_report(report: dict[str, Any]) -> frozenset[Identity]:
     consumers would disagree about what the scan found.
     """
     identities: set[Identity] = set()
-    for item in report.get("largest_files", []):
+    for item in complete(report, "largest_files"):
         if item["status"] == "fail":
             identities.add(Identity(
                 kind=KIND_FILE, path=item["path"], name="", ordinal=0,
@@ -178,7 +180,7 @@ def identities_from_report(report: dict[str, Any]) -> frozenset[Identity]:
             ))
     identities.update(_declaration_identities(report))
     identities.update(_risk_identities(report))
-    for item in report.get("duplicate_blocks", []):
+    for item in complete(report, "duplicate_blocks"):
         paths = sorted({loc.rsplit(":", 1)[0] for loc in item["locations"]})
         sample = item.get("sample", "")
         identities.add(Identity(

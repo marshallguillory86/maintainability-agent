@@ -12,6 +12,12 @@ stands, read the [README](README.md); if you want what is coming, the
 
 ## Unreleased
 
+- **Complete findings survive display caps (D240).** Reports keep the readable
+  display lists at their existing lengths and put rows beyond a cap under the
+  optional top-level `beyond_display_cap` key, so SARIF, baselines, recurrence
+  and `--fail-on-new` see the complete finding population. Displays say when
+  they show only part of a list. Scores and summaries do not move.
+
 - **Swift test files are read as tests (D238).** A file named `FooTests.swift` or
   `FooTest.swift`, and any `.swift` file inside a folder ending in `Tests` (an
   Xcode test target such as `MaccyTests/`), now counts as test code. Before this,

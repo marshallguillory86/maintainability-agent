@@ -56,6 +56,52 @@ OPTION_SHAPED = [
 ]
 
 
+def _assert_housekeeping_is_disabled(config: tuple[str, ...]) -> None:
+    # The housekeeping half, by presence rather than by exact tuple.
+    # Pinning the literal was right while the tuple held one rule; it
+    # broke the day the tuple grew a second one -- the keys that stop
+    # the audited repository *executing* code through git (D92) -- and
+    # a check that fails when a guarantee is added is a check that
+    # argues against adding guarantees.
+    settings = set(config)
+    for required in ("gc.auto=0", "maintenance.auto=false"):
+        assert required in settings, (
+            f"{required} is no longer passed, so git may repack objects "
+            f"into a repository this package only reads: {config}"
+        )
+
+
+def _git_spawn_guard(call: ast.Call) -> bool | None:
+    argv = call.args[0] if call.args else None
+    if not isinstance(argv, ast.List) or not argv.elts:
+        return None
+    head = argv.elts[0]
+    if not isinstance(head, ast.Constant) or head.value != "git":
+        return None
+    starred = {
+        element.value.id
+        for element in argv.elts
+        if isinstance(element, ast.Starred)
+        and isinstance(element.value, ast.Name)
+    }
+    return "READ_ONLY_GIT_CONFIG" in starred
+
+
+def _unguarded_git_spawns(package: Path) -> tuple[int, list[str]]:
+    unguarded: list[str] = []
+    found = 0
+    for path in sorted(package.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for call in _subprocess_spawns(tree):
+            guarded = _git_spawn_guard(call)
+            if guarded is None:
+                continue
+            found += 1
+            if not guarded:
+                unguarded.append(f"{path.name}:{call.lineno}")
+    return found, unguarded
+
+
 @pytest.mark.parametrize("revspec", OPTION_SHAPED)
 def test_an_option_shaped_revspec_never_reaches_git(revspec: str, tmp_path: Path) -> None:
     """The demonstrated instance created a file. The class is refused.
@@ -416,39 +462,8 @@ def test_every_git_command_disables_gits_own_housekeeping() -> None:
     """
     from maintainability_audit.git_tools import READ_ONLY_GIT_CONFIG
 
-    # The housekeeping half, by presence rather than by exact tuple.
-    # Pinning the literal was right while the tuple held one rule; it
-    # broke the day the tuple grew a second one -- the keys that stop
-    # the audited repository *executing* code through git (D92) -- and
-    # a check that fails when a guarantee is added is a check that
-    # argues against adding guarantees.
-    settings = set(READ_ONLY_GIT_CONFIG)
-    for required in ("gc.auto=0", "maintenance.auto=false"):
-        assert required in settings, (
-            f"{required} is no longer passed, so git may repack objects "
-            f"into a repository this package only reads: {READ_ONLY_GIT_CONFIG}"
-        )
-
-    unguarded: list[str] = []
-    found = 0
-    for path in sorted(PACKAGE.rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for call in _subprocess_spawns(tree):
-            argv = call.args[0] if call.args else None
-            if not isinstance(argv, ast.List) or not argv.elts:
-                continue
-            head = argv.elts[0]
-            if not (isinstance(head, ast.Constant) and head.value == "git"):
-                continue
-            found += 1
-            starred = {
-                element.value.id
-                for element in argv.elts
-                if isinstance(element, ast.Starred)
-                and isinstance(element.value, ast.Name)
-            }
-            if "READ_ONLY_GIT_CONFIG" not in starred:
-                unguarded.append(f"{path.name}:{call.lineno}")
+    _assert_housekeeping_is_disabled(READ_ONLY_GIT_CONFIG)
+    found, unguarded = _unguarded_git_spawns(PACKAGE)
 
     assert found >= 2, (
         f"the sweep found {found} git spawns; it should see every one, and "

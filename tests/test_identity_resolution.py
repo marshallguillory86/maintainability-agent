@@ -77,6 +77,36 @@ def _declarations(report: dict, name: str | None = None) -> frozenset[Identity]:
     )
 
 
+def _label_set_subtractions(package: Path) -> list[str]:
+    offenders: list[str] = []
+    for path in package.glob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.BinOp) or not isinstance(node.op, ast.Sub):
+                continue
+            if (
+                isinstance(node.left, ast.Call)
+                and isinstance(node.left.func, ast.Name)
+                and node.left.func.id == "finding_fingerprints"
+            ):
+                offenders.append(f"{path.name}:{node.lineno}")
+    return offenders
+
+
+def _audit_exit_calls(package: Path) -> set[str]:
+    tree = ast.parse((package / "_gates.py").read_text(encoding="utf-8"))
+    audit_exit = next(
+        node for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == "audit_exit_code"
+    )
+    return {
+        node.func.id
+        for node in ast.walk(audit_exit)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+
+
 def _record(report: dict, *, targeted: tuple[str, ...] = ()):
     config = load_config(None)
     record = record_of(report, config, VERSION, 2.6279, targeted)
@@ -277,35 +307,14 @@ def test_new_history_records_store_schema_three_identities(tmp_path: Path) -> No
 
 def test_fail_on_new_uses_structured_matching_not_a_label_set_difference() -> None:
     package = ROOT / "src" / "maintainability_audit"
-    offenders: list[str] = []
-    for path in package.glob("*.py"):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.BinOp) or not isinstance(node.op, ast.Sub):
-                continue
-            if (
-                isinstance(node.left, ast.Call)
-                and isinstance(node.left.func, ast.Name)
-                and node.left.func.id == "finding_fingerprints"
-            ):
-                offenders.append(f"{path.name}:{node.lineno}")
+    offenders = _label_set_subtractions(package)
     assert not offenders, f"label-set finding comparison remains at {offenders}"
 
     # `audit_exit_code` moved to `_gates` in 2.2.0, when `cli.py` crossed
     # the 500-line file gate. The guard follows the function rather than the
     # filename: what it pins is that the gate matches findings structurally,
     # wherever that gate lives.
-    cli_tree = ast.parse((package / "_gates.py").read_text(encoding="utf-8"))
-    audit_exit = next(
-        node for node in cli_tree.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and node.name == "audit_exit_code"
-    )
-    calls = {
-        node.func.id
-        for node in ast.walk(audit_exit)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-    }
+    calls = _audit_exit_calls(package)
     assert "findings_not_in_baseline" in calls
     assert "finding_fingerprints" not in calls
 

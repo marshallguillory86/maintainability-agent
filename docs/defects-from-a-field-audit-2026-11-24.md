@@ -1,8 +1,8 @@
 # Defect found in the field, 2026-11-24: no test ever switches accounts on one device
 
-Version 0.1.0 · 2026-11-24 · Filed from a real incident in a private application (web and iOS), at its
+Version 0.1.1 · 2026-11-24 · Filed from a real incident in a private application (web and iOS), at its
 product owner's order: *"leave a note … on how to detect this … so it can never happen again."*
-Untriaged: give it a D-number in `defect-register-chat-surface.md` and build it test first. The
+Registered as D239 under Decision 22 and built test first. The
 security side is filed in secure-code-agent as `docs/defects-from-a-field-audit-2026-11-24.md`,
 detector `client-store-identity`. That note has the full incident. This one covers MA's part.
 

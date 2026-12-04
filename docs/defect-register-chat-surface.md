@@ -9109,6 +9109,26 @@ cannot pass without the fix.
 *Mutation:* with the Swift rule removed, both tests fail, and the end-to-end case
 reports 0 test files.
 
+### D239 — Built, not yet released: no test switched accounts on one client (High)
+
+A field audit found that a suite could have two-account server tests while never
+checking what happens to device data after sign-out. The missing check matters
+when accounts, device storage and a sync path are present: content left on a
+shared device can cross account boundaries.
+
+The report now looks for account sign-in and sign-out handlers, device stores,
+and a sync file that both uploads and reads a local store. It then checks for a
+client test that names two identities, switches or signs out, asserts, and
+touches the device. Server tests with bearer tokens do not count. The finding
+is high when a store holds user content and medium when it holds only
+credentials; its signals are grep-level and the finding does not change the
+score.
+
+*Closing test:* `test_fires_with_exact_finding_contract` verifies the finding;
+`test_client_account_switch_satisfies_the_check` and
+`test_without_client_storage_the_check_is_silent` are the two must-not-fire
+tests in `tests/test_account_switch_is_tested.py`.
+
 ### D240 — Closed: capped report lists hid findings from machine consumers (High)
 
 Found on 2026-12-04. Report lists were cut to their display lengths — 50 for
@@ -9145,6 +9165,8 @@ baselines, `--fail-on-new` and scan history while displays gave no indication
 of the cut; `beyond_display_cap` now carries the rest, machine consumers read
 the complete lists, displays say "Showing N of M", and the risk pattern catches
 the comprehension form.
+
+D239 built, not yet released: the report identifies repositories with account handlers, device storage and sync but no client test that switches identities and checks device data; it does not move the score.
 
 D238 closed on 2026-11-25: Swift test files (`FooTests.swift`, and files in a `FooTests/` Xcode target) were counted as production, so a tested iOS app scored 0.0 on test presence; `is_test_path` now reads both conventions on `.swift` files only, and pairing is left as it was. It moves Swift corpus readings, so it rides the next recalibration.
 

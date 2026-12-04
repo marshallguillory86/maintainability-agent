@@ -462,6 +462,34 @@ application deploys. This package publishes only from a commit on `main`,
 behind the owner's required-reviewer approval, and cuts the `v*` tag after the
 publish; the plan's "only from a `v*` tag" applies to application deploys.
 
+### Decision 22: Report when no test switches accounts on one client
+
+- Recorded: 2026-12-04
+- Status: **Approved by the product owner on 2026-12-04, when he lifted the defects-only order of 2026-10-27 ('you can work on what is needed beyond defects').**
+
+When accounts, device storage and a sync path are present, MA reports if no client test names two identities, signs out or switches accounts, asserts the result, and touches the device store or sync path. These grep-level signals identify a likely gap: server tests using bearer tokens do not exercise data held on the device, where one person's content could be exposed to the next person using it. The report distinguishes stores holding user content from those holding only credentials.
+
+This is report only: no weight, band, grade or calibration constant moves, on ADR 003's terms, like Decision 19. It is tracked as D239.
+
+This closes a miss found in the field: the tool graded a repository well, with
+its test-effectiveness pillar satisfied, while that repository shipped a
+cross-account data leak to production because no test exercised an account
+switch on the client. It meets Decision 23's bar by catching that miss.
+
+### Decision 23: A new feature must materially improve the tool
+
+- Recorded: 2026-12-04
+- Status: **Accepted, stated by the product owner 2026-12-04.**
+
+The product owner's words: "all new features must materially improve MA / SCA".
+Every new feature states what it materially improves, with evidence, before it
+is built: a real miss it catches, a false result it removes, or a user cost it
+cuts. MA is maintainability-agent; SCA is secure-code-agent, its security
+delegate.
+
+On the same day, he said: "not interested in new languages added at this time,
+unless you have a compelling case". No new language support is added for now;
+adding one requires a compelling case put to the product owner first.
 ## Statuses
 
 - **Proposed** — written up with options; not yet decided. May be edited freely.

@@ -245,6 +245,7 @@
 <li><a href="#d236-closed-a-directory-that-vanished-mid-walk-crashed-the-whole-audit-medium">D236 — Closed: a directory that vanished mid-walk crashed the whole audit (Medium)</a></li>
 <li><a href="#d237-closed-the-falsifier-prover-imported-new-tools-from-the-original-checkout-high">D237 — Closed: the falsifier prover imported new tools from the original checkout (High)</a></li>
 <li><a href="#d238-closed-swift-test-files-were-read-as-production-code-high">D238 — Closed: Swift test files were read as production code (High)</a></li>
+<li><a href="#d239-built-not-yet-released-no-test-switched-accounts-on-one-client-high">D239 — Built, not yet released: no test switched accounts on one client (High)</a></li>
 <li><a href="#d240-closed-capped-report-lists-hid-findings-from-machine-consumers-high">D240 — Closed: capped report lists hid findings from machine consumers (High)</a></li>
 </ul>
 </li>
@@ -5881,7 +5882,7 @@ what this entry is about.</p>
 <li><strong>Commit messages name only the commit identity.</strong> Any address in a commit message, merges included, other than the repository's commit identity fails the pull request. It is an allowlist, so it catches a trailer for any address rather than a list of known ones.</li>
 <li><strong>No forbidden term in the change.</strong> Terms that must never appear live in a repository secret, not in the tree, so the check does not publish what it guards. It reads each commit's identity fields and message and every added line, reports a match by commit or file without printing the text, and fails closed when the secret is unset.</li>
 </ul>
-<p><em>Closing tests:</em> <code>test_a_trailer_naming_another_address_fails</code>, <code>test_a_forbidden_term_in_a_message_fails_in_any_case</code>, <code>test_a_forbidden_term_added_to_a_file_fails_without_printing_it</code> and <code>test_the_forbidden_term_check_fails_closed_without_the_secret</code> in <code>tests/test_authorship_gates.py</code>.</p>
+<p><em>Closing tests:</em> <code>test_a_trailer_naming_another_address_fails</code> in <code>tests/test_authorship_gates.py</code>; <code>test_a_forbidden_term_in_a_message_fails_in_any_case</code>, <code>test_a_forbidden_term_added_to_a_file_fails_without_printing_it</code> and <code>test_the_forbidden_term_check_fails_closed_without_the_secret</code> in <code>tests/test_authorship_gates_forbidden_terms.py</code>.</p>
 <p><em>Mutation:</em> the trailer check narrowed back to <code>--no-merges</code> passes every named case and lets a merge message carry an address, which is outside the sample those tests name; the term check reading only the diff and not the message fails the message case; dropping the empty-secret guard turns the unset secret into a clean pass and fails the fail-closed case.</p>
 <h3 id="d184-closed-the-security-pillar-could-not-be-graded-because-the-delegate-config-asserted-no-scanner-set-medium">D184 — Closed: the security pillar could not be graded, because the delegate config asserted no scanner set (Medium)</h3>
 <p><strong>Coverage was complete and the grade was still withheld.</strong></p>
@@ -7636,7 +7637,7 @@ proved nothing. It runs in the required "Commit identity and signatures" job.</p
 <code>tests/test_no_private_names.py</code>, beside a name in a file, a path or a commit
 message being found in any case, the report never repeating it, and no names
 failing; and <code>test_a_name_already_in_the_tree_fails_though_the_change_never_touched_it</code>
-in <code>tests/test_authorship_gates.py</code>, which runs the CI step itself.</p>
+in <code>tests/test_authorship_gates_forbidden_terms.py</code>, which runs the CI step itself.</p>
 <p>Binary files are read as well: each member of a zip (a .docx, .xlsx or
 .pptx is one), otherwise the file's bytes.</p>
 <p><em>Mutation:</em> every test failed before the tool existed, and the office-file
@@ -7878,6 +7879,22 @@ must be tests and eight look-alikes that must not, in one test so the guard
 cannot pass without the fix.</p>
 <p><em>Mutation:</em> with the Swift rule removed, both tests fail, and the end-to-end case
 reports 0 test files.</p>
+<h3 id="d239-built-not-yet-released-no-test-switched-accounts-on-one-client-high">D239 — Built, not yet released: no test switched accounts on one client (High)</h3>
+<p>A field audit found that a suite could have two-account server tests while never
+checking what happens to device data after sign-out. The missing check matters
+when accounts, device storage and a sync path are present: content left on a
+shared device can cross account boundaries.</p>
+<p>The report now looks for account sign-in and sign-out handlers, device stores,
+and a sync file that both uploads and reads a local store. It then checks for a
+client test that names two identities, switches or signs out, asserts, and
+touches the device. Server tests with bearer tokens do not count. The finding
+is high when a store holds user content and medium when it holds only
+credentials; its signals are grep-level and the finding does not change the
+score.</p>
+<p><em>Closing test:</em> <code>test_fires_with_exact_finding_contract</code> verifies the finding;
+<code>test_client_account_switch_satisfies_the_check</code> and
+<code>test_without_client_storage_the_check_is_silent</code> are the two must-not-fire
+tests in <code>tests/test_account_switch_is_tested.py</code>.</p>
 <h3 id="d240-closed-capped-report-lists-hid-findings-from-machine-consumers-high">D240 — Closed: capped report lists hid findings from machine consumers (High)</h3>
 <p>Found on 2026-12-04. Report lists were cut to their display lengths — 50 for
 function hotspots, 25 for largest files, duplicate blocks, near duplicates and
@@ -7908,6 +7925,7 @@ baselines, <code>--fail-on-new</code> and scan history while displays gave no in
 of the cut; <code>beyond_display_cap</code> now carries the rest, machine consumers read
 the complete lists, displays say "Showing N of M", and the risk pattern catches
 the comprehension form.</p>
+<p>D239 built, not yet released: the report identifies repositories with account handlers, device storage and sync but no client test that switches identities and checks device data; it does not move the score.</p>
 <p>D238 closed on 2026-11-25: Swift test files (<code>FooTests.swift</code>, and files in a <code>FooTests/</code> Xcode target) were counted as production, so a tested iOS app scored 0.0 on test presence; <code>is_test_path</code> now reads both conventions on <code>.swift</code> files only, and pairing is left as it was. It moves Swift corpus readings, so it rides the next recalibration.</p>
 <p>D237 closed on 2026-10-31: the falsifier prover's base run could import a
 new tool from the original checkout's <code>tools/</code>, so eight falsifiers passed

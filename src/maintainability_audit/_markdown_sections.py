@@ -152,7 +152,16 @@ def render_skipped_tests_markdown(report: dict[str, Any]) -> list[str]:
                 for item in honesty.get(key) or []]
         lines.extend(markdown_table(title, ["Location", "Text"], rows))
     lines.extend(_spectables_markdown(honesty.get("spectables") or {}))
-    return [*lines, f"_{honesty['credit']}_", ""] if lines else []
+    credited = [*lines, f"_{honesty['credit']}_", ""] if lines else []
+    return credited + _account_switch_markdown(honesty.get("account_switch") or {})
+
+
+def _account_switch_markdown(block: dict[str, Any]) -> list[str]:
+    """The untested client account switch: the files it points at and the test to add."""
+    rows = [[item["message"], item["severity"], ", ".join(f"`{path}`" for path in item["paths"]),
+             item["remediation"]] for item in block.get("findings") or []]
+    return markdown_table("Untested Account Switch on One Client",
+                          ["Finding", "Severity", "Store and sync files", "Test to add"], rows)
 
 
 def _spectables_markdown(block: dict[str, Any]) -> list[str]:

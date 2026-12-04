@@ -46,26 +46,27 @@ def semantic_markdown(
     """
     if not coverage and not findings:
         return []
-    coverage = coverage or {}
-    lines = ["## Semantic Findings (ADR 003)", ""]
-    status = coverage.get("status") or "unknown"
-    language = coverage.get("language") or "TypeScript"
-    if status == "unknown":
-        lines.append(
-            f"{language} semantic coverage: **unknown** — "
-            f"{coverage.get('reason') or 'no type analysis was available.'}"
-        )
-    else:
-        lines.append(
-            f"{language} semantic coverage: **{status}** via "
-            f"{coverage.get('tool') or 'typescript'} {coverage.get('version') or ''}".rstrip()
-            + ". Other languages have unknown semantic coverage."
-        )
-    lines.append("")
+    lines = ["## Semantic Findings (ADR 003)", "", _coverage_line(coverage or {}), ""]
     lines.extend(_finding_line(finding) for finding in findings or [])
     if findings:
         lines.append("")
     return lines
+
+
+def _coverage_line(coverage: dict[str, Any]) -> str:
+    """The one sentence stating what semantic coverage this run had."""
+    status = coverage.get("status") or "unknown"
+    language = coverage.get("language") or "TypeScript"
+    if status == "unknown":
+        return (
+            f"{language} semantic coverage: **unknown** — "
+            f"{coverage.get('reason') or 'no type analysis was available.'}"
+        )
+    return (
+        f"{language} semantic coverage: **{status}** via "
+        f"{coverage.get('tool') or 'typescript'} {coverage.get('version') or ''}".rstrip()
+        + ". Other languages have unknown semantic coverage."
+    )
 
 
 def semantic_evidence_suffixes(findings: list[dict[str, Any]] | None) -> set[str]:

@@ -265,6 +265,11 @@ PRESENTATION = {"renderers", "prompts", "sarif", "baseline", "_evidence_view",
                 # `_html_view`, and presentation for the same reason:
                 # it renders what the report already holds.
                 "_prompt_sections",
+                # `_prompt_finding_sections` holds the per-class lists with
+                # their own caveat (near-duplicates, dead code, competing
+                # libraries), split from `_prompt_sections` at the
+                # file-size line. It renders what the report holds.
+                "_prompt_finding_sections",
                 # `_attestation` composes the conformance and ratchet
                 # records into one artifact. Presentation because it
                 # renders what the report already holds, and like every

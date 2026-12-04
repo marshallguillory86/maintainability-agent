@@ -40,6 +40,7 @@ flowchart TB
     renderers["renderers"]
     prompts["prompts"]
     _prompt_sections["_prompt_sections"]
+    _prompt_finding_sections["_prompt_finding_sections"]
     _hostile_prompt["_hostile_prompt"]
     sarif["sarif"]
     baseline["baseline"]

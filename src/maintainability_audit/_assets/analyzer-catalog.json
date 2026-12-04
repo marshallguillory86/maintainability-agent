@@ -30,8 +30,8 @@
       "unverified": 72
     },
     "by_measure": {
-      "style": 8,
       "documentation": 5,
+      "style": 8,
       "metrics": 5,
       "structure": 4,
       "complexity": 8,
@@ -2185,8 +2185,8 @@
       ],
       "upstream_tags": [],
       "measures": [
-        "style",
-        "documentation"
+        "documentation",
+        "style"
       ],
       "security_only": false,
       "source": "https://github.com/checkstyle/checkstyle",
@@ -12264,8 +12264,8 @@
         "visualforce"
       ],
       "measures": [
-        "complexity",
         "cognitive_complexity",
+        "complexity",
         "cyclomatic_complexity"
       ],
       "security_only": false,

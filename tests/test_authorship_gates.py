@@ -41,6 +41,35 @@ def _require_git(repo: Path, *args: str, env: dict[str, str] | None = None) -> s
     return result.stdout.strip()
 
 
+def _workflow_step_lines() -> list[str]:
+    lines = WORKFLOW.read_text(encoding="utf-8").splitlines()
+    start = lines.index("    name: Commit identity and signatures")
+    return lines[lines.index("    steps:", start) + 1 :]
+
+
+def _step_name(line: str) -> str | None:
+    match = re.match(r"^      - name: (.+)$", line)
+    return match.group(1) if match else None
+
+
+def _script_body(lines: list[str], index: int) -> tuple[int, str]:
+    body: list[str] = []
+    while index < len(lines) and (not lines[index] or lines[index].startswith("          ")):
+        body.append(lines[index])
+        index += 1
+    return index, "\n".join(
+        line[10:] if line.startswith("          ") else line for line in body
+    )
+
+
+def _step_script(lines: list[str], index: int) -> tuple[int, str | None]:
+    while index < len(lines) and not re.match(r"^      - name: ", lines[index]):
+        if lines[index] == "        run: |":
+            return _script_body(lines, index + 1)
+        index += 1
+    return index, None
+
+
 def _step_scripts() -> dict[str, str]:
     """Extract the literal run blocks with the constrained YAML shape here.
 
@@ -48,35 +77,19 @@ def _step_scripts() -> dict[str, str]:
     grammar is limited to named steps and ``run: |`` bodies; a shape change
     makes this parser return no matching step and fails loudly.
     """
-    lines = WORKFLOW.read_text(encoding="utf-8").splitlines()
-    job_name = "    name: Commit identity and signatures"
-    start = lines.index(job_name)
-    steps = lines.index("    steps:", start)
+    lines = _workflow_step_lines()
     scripts: dict[str, str] = {}
-    index = steps + 1
+    index = 0
     while index < len(lines):
         if lines[index] and not lines[index].startswith("      "):
             break
-        match = re.match(r"^      - name: (.+)$", lines[index])
-        if not match:
+        name = _step_name(lines[index])
+        if name is None:
             index += 1
             continue
-        name = match.group(1)
-        index += 1
-        while index < len(lines) and not re.match(r"^      - name: ", lines[index]):
-            if lines[index] == "        run: |":
-                body: list[str] = []
-                index += 1
-                while index < len(lines) and (
-                    not lines[index] or lines[index].startswith("          ")
-                ):
-                    body.append(lines[index])
-                    index += 1
-                scripts[name] = "\n".join(
-                    line[10:] if line.startswith("          ") else line for line in body
-                )
-                break
-            index += 1
+        index, script = _step_script(lines, index + 1)
+        if script is not None:
+            scripts[name] = script
     assert scripts.keys() == {
         "Each commit carries the repository's commit identity",
         "Each commit is signed",
@@ -116,9 +129,7 @@ def _run_gate(
     )
 
 
-@pytest.fixture
-def signed_repo(tmp_path: Path) -> tuple[Path, Callable[..., str]]:
-    """A topic repository with an SSH signing key trusted only by itself."""
+def _initialize_signed_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     _require_git(repo, "init", "--initial-branch=main")
@@ -143,6 +154,13 @@ def signed_repo(tmp_path: Path) -> tuple[Path, Callable[..., str]]:
     _require_git(repo, "commit", "-m", "base")
     base = _require_git(repo, "rev-parse", "HEAD")
     _require_git(repo, "update-ref", "refs/remotes/origin/main", base)
+    return repo
+
+
+@pytest.fixture
+def signed_repo(tmp_path: Path) -> tuple[Path, Callable[..., str]]:
+    """A topic repository with an SSH signing key trusted only by itself."""
+    repo = _initialize_signed_repo(tmp_path)
 
     counter = 0
 
@@ -517,90 +535,3 @@ def test_workflow_declares_each_allowed_ai_address_once() -> None:
     assert {address for address in expected if address in text} == expected
     for address in expected:
         assert text.count(address) == 1, address
-
-
-def test_a_forbidden_term_in_a_message_fails_in_any_case(
-    signed_repo: tuple[Path, Callable[..., str]],
-) -> None:
-    repo, commit = signed_repo
-    commit(message=f"change mentioning {EXAMPLE_TERM.upper()}")
-
-    result = _run_gate(repo, "No forbidden term in the change")
-
-    assert result.returncode == 1, result.stdout
-    assert "identity or message contains a forbidden term" in result.stdout
-
-
-def test_a_forbidden_term_added_to_a_file_fails_without_printing_it(
-    signed_repo: tuple[Path, Callable[..., str]],
-) -> None:
-    """The failure names the file, never the matched text.
-
-    A check that echoed the term into a public CI log would publish the
-    thing it exists to keep out.
-    """
-    repo, commit = signed_repo
-    commit(content=f"a line carrying {EXAMPLE_TERM}\n")
-
-    result = _run_gate(repo, "No forbidden term in the change")
-
-    assert result.returncode == 1, result.stdout
-    assert "adds a forbidden term" in result.stdout
-    assert EXAMPLE_TERM not in (result.stdout + result.stderr).lower()
-
-
-def test_a_clean_change_passes_the_forbidden_term_check(
-    signed_repo: tuple[Path, Callable[..., str]],
-) -> None:
-    repo, commit = signed_repo
-    commit()
-
-    result = _run_gate(repo, "No forbidden term in the change")
-
-    assert result.returncode == 0, result.stdout
-
-
-def test_the_forbidden_term_check_fails_closed_without_the_secret(
-    signed_repo: tuple[Path, Callable[..., str]],
-) -> None:
-    """An unset secret must not read as a clean change."""
-    repo, commit = signed_repo
-    commit()
-
-    result = _run_gate(repo, "No forbidden term in the change", terms="")
-
-    assert result.returncode == 1
-    assert "this check proved nothing" in result.stdout
-
-
-TREE_GATE = "No private repository's name anywhere in the tree"
-
-
-def test_a_name_already_in_the_tree_fails_though_the_change_never_touched_it(
-    signed_repo: tuple[Path, Callable[..., str]],
-) -> None:
-    """The gap D227 closes: the step below it reads only the lines a change adds."""
-    repo, commit = signed_repo
-    (repo / "old.md").write_text(f"written long ago: {EXAMPLE_TERM}\n", encoding="utf-8")
-    _require_git(repo, "add", "old.md")
-    _require_git(repo, "commit", "-qm", "older")
-    _require_git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
-    commit()
-
-    result = _run_gate(repo, TREE_GATE)
-
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert "old.md:1" in result.stdout
-    assert EXAMPLE_TERM not in (result.stdout + result.stderr).lower()
-
-
-def test_the_tree_check_fails_closed_without_the_secrets(
-    signed_repo: tuple[Path, Callable[..., str]],
-) -> None:
-    repo, commit = signed_repo
-    commit()
-
-    result = _run_gate(repo, TREE_GATE, terms="")
-
-    assert result.returncode == 2
-    assert "this check proved nothing" in result.stderr

@@ -27,6 +27,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import _evidence_view as view
+from ._display_caps import more, showing, showing_of
 from ._handoff import (
     escalated_fingerprints,
     is_withheld,
@@ -475,7 +476,8 @@ def test_honesty_sections(report: dict[str, Any]) -> list[str]:
         items: Any = report.get("test_honesty") or {}
         for key in keys:
             items = (items or {}).get(key) or []
-        lines.extend(bulleted_section(heading, ["`" + shape.format(**i) for i in items[:20]]))
+        section = bulleted_section(heading, ["`" + shape.format(**i) for i in items[:20]])
+        lines.extend([*section, *(showing(min(20, len(items)), len(items), _REST) if section else [])])
     return lines
 
 
@@ -524,10 +526,26 @@ def _identified_sections(report: dict[str, Any], escalated: set[str],
         if _listed(withheld, escalated, i, risk_ids.get((i["path"], i["name"], i["line"])))
     ]
     return [
-        *bulleted_section("Function hotspots to inspect first:", hotspot_lines),
-        *bulleted_section("Large files to inspect for responsibility splits:", large_files),
-        *bulleted_section("Risk pattern findings to verify:", risks),
+        *_capped("Function hotspots to inspect first:", hotspot_lines,
+                 report, "function_hotspots", 10),
+        *_capped("Large files to inspect for responsibility splits:", large_files,
+                 report, "largest_files", 10, _flagged),
+        *_capped("Risk pattern findings to verify:", risks, report, "risk_findings", 20),
     ]
+
+
+_REST = "The rest are in the full report."
+
+
+def _flagged(row: dict[str, Any]) -> bool:
+    return row["status"] in {"warn", "fail"}
+
+
+def _capped(heading: str, items: list[str], report: dict[str, Any], key: str,
+            cap: int, keep: Any = None) -> list[str]:
+    """A focus list, saying how many of the report's rows it looked at."""
+    section = bulleted_section(heading, items)
+    return [*section, *(showing_of(report, key, cap, _REST, keep) if section else [])]
 
 
 def prompt_focus_sections(report: dict[str, Any]) -> list[str]:
@@ -553,11 +571,11 @@ def prompt_focus_sections(report: dict[str, Any]) -> list[str]:
     lines.extend(_identified_sections(report, escalated, withheld))
     lines.extend(test_honesty_sections(report))
     dupes = [
-        f"Repeated block appears {i['count']} times near: {', '.join(i['locations'][:5])}"
+        f"Repeated block appears {i['count']} times near: {more(i['locations'], 5)}"
         for i in report["duplicate_blocks"][:5]
         if not is_withheld(withheld, i)
     ]
-    lines.extend(bulleted_section("Duplicate blocks to inspect:", dupes))
+    lines.extend(_capped("Duplicate blocks to inspect:", dupes, report, "duplicate_blocks", 5))
     lines.extend(near_duplicate_section(report, withheld))
     lines.extend(dead_code_section(report, withheld))
     lines.extend(idiom_section(report, withheld))

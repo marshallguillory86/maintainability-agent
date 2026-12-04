@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ._display_caps import complete, showing
 from ._handoff import is_withheld
 
 
@@ -71,7 +72,7 @@ def dead_code_section(report: dict[str, Any], withheld: set[Any] | None = None) 
     the instruction is to verify before removing rather than to trust the
     finding.
     """
-    findings = [f for f in report.get("dead_code") or []
+    findings = [f for f in complete(report, "dead_code")
                 if not _refused(withheld, f)]
     if not findings:
         return []
@@ -81,6 +82,7 @@ def dead_code_section(report: dict[str, Any], withheld: set[Any] | None = None) 
         for item in findings[:10]
     ]
     lines = bulleted_section("Unreferenced private declarations — candidates for deletion:", items)
+    lines.extend(showing(len(items), len(findings), "The rest are in the full report."))
     lines.extend(
         [
             "Confirm each one before deleting. A name reached only through dynamic dispatch — "
@@ -102,7 +104,7 @@ def near_duplicate_section(report: dict[str, Any], withheld: set[Any] | None = N
     because those are the ones where the second copy was written by
     someone — or something — that did not know the first existed.
     """
-    findings = [f for f in report.get("near_duplicates") or []
+    findings = [f for f in complete(report, "near_duplicates")
                 if not _refused(withheld, f)]
     if not findings:
         return []
@@ -116,6 +118,7 @@ def near_duplicate_section(report: dict[str, Any], withheld: set[Any] | None = N
     lines = bulleted_section(
         "Near-duplicate logic — prefer reusing the existing declaration over keeping both:", items
     )
+    lines.extend(showing(len(items), len(findings), "The rest are in the full report."))
     lines.extend(
         [
             "Collapse a pair only when both copies genuinely represent the same responsibility. "

@@ -198,9 +198,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
             #
             # Only a literal cut on a *returned* collection. Slicing into a
             # local, or with a named limit, is ordinary; silently returning
-            # a shortened result to a caller who cannot tell is not.
+            # a shortened result to a caller who cannot tell is not. The
+            # second branch is a comprehension over a cut list, the form
+            # that let `return [asdict(m) for m in flagged[:50]]` through
+            # (D240).
             "name": "silent-truncation",
-            "pattern": r"return\s+[\w.\[\]()]+\[:\s*\d{2,}\s*\]\s*$",
+            "pattern": (r"return\s+(?:[\w.\[\]()]+|\[[^#]*\bfor\b[^#]*\bin\s+[\w.\[\]()]+)"
+                        r"\[:\s*\d{2,}\s*\]\]?\s*$"),
             "extensions": [".py"],
         },
     ],

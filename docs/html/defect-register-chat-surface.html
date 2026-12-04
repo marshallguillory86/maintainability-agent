@@ -245,6 +245,7 @@
 <li><a href="#d236-closed-a-directory-that-vanished-mid-walk-crashed-the-whole-audit-medium">D236 — Closed: a directory that vanished mid-walk crashed the whole audit (Medium)</a></li>
 <li><a href="#d237-closed-the-falsifier-prover-imported-new-tools-from-the-original-checkout-high">D237 — Closed: the falsifier prover imported new tools from the original checkout (High)</a></li>
 <li><a href="#d238-closed-swift-test-files-were-read-as-production-code-high">D238 — Closed: Swift test files were read as production code (High)</a></li>
+<li><a href="#d240-closed-capped-report-lists-hid-findings-from-machine-consumers-high">D240 — Closed: capped report lists hid findings from machine consumers (High)</a></li>
 </ul>
 </li>
 <li><a href="#disposition">Disposition</a></li>
@@ -7877,7 +7878,36 @@ must be tests and eight look-alikes that must not, in one test so the guard
 cannot pass without the fix.</p>
 <p><em>Mutation:</em> with the Swift rule removed, both tests fail, and the end-to-end case
 reports 0 test files.</p>
+<h3 id="d240-closed-capped-report-lists-hid-findings-from-machine-consumers-high">D240 — Closed: capped report lists hid findings from machine consumers (High)</h3>
+<p>Found on 2026-12-04. Report lists were cut to their display lengths — 50 for
+function hotspots, 25 for largest files, duplicate blocks, near duplicates and
+dead code, and 100 for risk findings — and every machine consumer read the cut
+list. Code scanning therefore showed 57 alerts against 87 warnings, and past a
+cap a new finding was invisible to <code>--fail-on-new</code> and absent from a written
+baseline. <code>--fail-on-gate</code> was unaffected. The display surfaces also cut lists
+without saying so, while the silent-truncation risk pattern missed the
+comprehension form used by <code>report.py</code>.</p>
+<p>The report now keeps each list at display length and carries every row past a
+cap under the optional top-level <code>beyond_display_cap</code> key; largest files keep
+only warn/fail rows there. Machine consumers read the display rows and then the
+overflow, and displays say "Showing N of M" when they cut a list. The pattern
+matches the comprehension form; this repository's config overrides
+<code>risk_patterns</code>, so its self-audit does not run it.</p>
+<p><em>Closing test:</em> <code>test_no_silent_truncation_machine.py</code> names
+<code>test_machine_sarif_keeps_every_finding</code> and
+<code>test_machine_baseline_and_fail_on_new_keep_the_tail</code>, and
+<code>test_score_and_summary_match_current_golden</code> holds the score and summary to a
+golden taken before the fix. <code>test_no_silent_truncation_display.py</code> names
+<code>test_display_surfaces_disclose_each_bound</code> and
+<code>test_shipped_silent_truncation_pattern_only_flags_return_cuts</code>.</p>
+<p><em>Mutation:</em> with the consumers reading the display lists, the SARIF/baseline
+tests fail 50 vs 60.</p>
 <h2 id="disposition">Disposition</h2>
+<p>D240 closed on 2026-12-04: capped report lists hid later findings from SARIF,
+baselines, <code>--fail-on-new</code> and scan history while displays gave no indication
+of the cut; <code>beyond_display_cap</code> now carries the rest, machine consumers read
+the complete lists, displays say "Showing N of M", and the risk pattern catches
+the comprehension form.</p>
 <p>D238 closed on 2026-11-25: Swift test files (<code>FooTests.swift</code>, and files in a <code>FooTests/</code> Xcode target) were counted as production, so a tested iOS app scored 0.0 on test presence; <code>is_test_path</code> now reads both conventions on <code>.swift</code> files only, and pairing is left as it was. It moves Swift corpus readings, so it rides the next recalibration.</p>
 <p>D237 closed on 2026-10-31: the falsifier prover's base run could import a
 new tool from the original checkout's <code>tools/</code>, so eight falsifiers passed

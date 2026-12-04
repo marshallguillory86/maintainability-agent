@@ -295,6 +295,29 @@ jobs:
         # it just reports partial coverage, which is the truth about what ran.
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
         uses: marshallguillory86/secure-code-agent/.github/actions/install-floor@f9cb030e02b5a1332d4bf8ea2b94c5528f0eb639 # v0.13.3
+        with:
+          # The action pip-installs `-e ".[extras]"` of the repository that
+          # calls it, so its default, `dev,python-scanners`, named an extra
+          # this pyproject does not have. pip skips a missing extra without
+          # failing, and checkov never installed: every scheduled run on
+          # main reported `checkov.tool_unavailable`. The Python half of the
+          # floor is installed in the next step instead.
+          extras: dev
+      - name: Install semgrep and checkov in their own venv (main only)
+        # Not into the interpreter that runs this package. `.[dev]` needs
+        # `mcp>=2,<3` and the pinned pool brings click 8.5; semgrep 1.172
+        # pins `mcp==1.23.3` and `click~=8.4.2`. Sharing one environment,
+        # the last install wins and semgrep fails at start-up, which every
+        # main run recorded as `semgrep.tool_error`. `$GITHUB_PATH` entries
+        # are prepended, so these shadow the copy njsscan pulls in.
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+        run: |
+          python3 -m venv /tmp/sca-floor
+          /tmp/sca-floor/bin/python -m pip install --disable-pip-version-check \
+            'semgrep==1.172.0' 'checkov==3.4.14'
+          mkdir -p /tmp/sca-floor-bin
+          ln -s /tmp/sca-floor/bin/semgrep /tmp/sca-floor/bin/checkov /tmp/sca-floor-bin/
+          echo /tmp/sca-floor-bin >> "$GITHUB_PATH"
 
       - name: Install the pinned analyzer pool
         # The maintainability gate runs these analyzers in this job, so

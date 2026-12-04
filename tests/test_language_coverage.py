@@ -57,6 +57,38 @@ NO_EXTERNAL_COMPLEXITY = {
 }
 
 
+def _complexity_analyzer_languages() -> set[str]:
+    import json
+
+    from maintainability_audit._catalog import CATALOG_PATH
+    from maintainability_audit._generic import declared_adapter
+    from maintainability_audit._tool_adapters import adapter_for
+
+    catalog = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))["tools"]
+    return {
+        language
+        for tool in catalog
+        if "complexity" in tool["measures"]
+        and (
+            adapter_for(tool["slug"]) is not None
+            or declared_adapter(tool["slug"]) is not None
+        )
+        for language in tool["languages"]
+    }
+
+
+def _parsed_language_names() -> set[str]:
+    from maintainability_audit._discovery import CATALOG_LANGUAGE
+    from maintainability_audit._metrics_types import KNOWN_SOURCE_SUFFIXES
+    from maintainability_audit.declarations import DECLARATION_SUFFIXES
+
+    return {
+        CATALOG_LANGUAGE.get(KNOWN_SOURCE_SUFFIXES[suffix], "").lower()
+        for suffix in DECLARATION_SUFFIXES
+        if suffix in KNOWN_SOURCE_SUFFIXES
+    }
+
+
 def test_every_default_extension_is_parseable_or_has_a_stated_reason() -> None:
     """Each suffix the tool opens by default either yields declarations
     or is a suffix nobody expects declarations from.
@@ -234,33 +266,8 @@ def test_every_parsed_language_can_reach_a_complexity_analyzer() -> None:
     A language with duplication and no complexity has half the rubric
     unmeasured, which is the gap this is here to catch.
     """
-    import json
-
-    from maintainability_audit._catalog import CATALOG_PATH
-    from maintainability_audit._discovery import CATALOG_LANGUAGE
-    from maintainability_audit._generic import declared_adapter
-    from maintainability_audit._metrics_types import KNOWN_SOURCE_SUFFIXES
-    from maintainability_audit._tool_adapters import adapter_for
-    from maintainability_audit.declarations import DECLARATION_SUFFIXES
-
-    catalog = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))["tools"]
-    measures_complexity = [
-        tool for tool in catalog
-        if "complexity" in tool["measures"]
-        and (
-            adapter_for(tool["slug"]) is not None
-            or declared_adapter(tool["slug"]) is not None
-        )
-    ]
-    covered = {
-        language for tool in measures_complexity for language in tool["languages"]
-    }
-
-    parsed = {
-        CATALOG_LANGUAGE.get(KNOWN_SOURCE_SUFFIXES[suffix], "").lower()
-        for suffix in DECLARATION_SUFFIXES
-        if suffix in KNOWN_SOURCE_SUFFIXES
-    }
+    covered = _complexity_analyzer_languages()
+    parsed = _parsed_language_names()
     missing = sorted(
         name for name in parsed
         if name and name not in covered and name not in NO_EXTERNAL_COMPLEXITY

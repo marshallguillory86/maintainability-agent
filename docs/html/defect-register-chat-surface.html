@@ -5356,7 +5356,7 @@ the first attempt caused. Bounds and regression guards defend a change's
 blast radius rather than the defect, which the falsifier standard is
 right to treat as a different thing.</p>
 <p><em>Closing test:</em> <code>test_both_spellings_of_a_directory_exclude_agree_at_every_depth</code>
-in <code>tests/test_operator_named_reads.py</code>.</p>
+in <code>tests/test_operator_named_reads_excludes.py</code>.</p>
 <p><em>Mutation:</em> the member broken is <strong>depth</strong>, not the prefix — handling
 <code>**/dir/</code> only where it matches the path's own first segment. The bare
 spelling still works, the new pattern now matches <em>something</em>, and a

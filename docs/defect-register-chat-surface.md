@@ -6031,7 +6031,7 @@ blast radius rather than the defect, which the falsifier standard is
 right to treat as a different thing.
 
 *Closing test:* `test_both_spellings_of_a_directory_exclude_agree_at_every_depth`
-in `tests/test_operator_named_reads.py`.
+in `tests/test_operator_named_reads_excludes.py`.
 
 *Mutation:* the member broken is **depth**, not the prefix — handling
 `**/dir/` only where it matches the path's own first segment. The bare

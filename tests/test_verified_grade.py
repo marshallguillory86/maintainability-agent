@@ -67,6 +67,84 @@ POST_ANCHOR_FIELDS = frozenset({
 })
 
 
+def _renamed_anchor() -> dict:
+    expected = json.loads(PRE_STAGE5_SCORE.read_text(encoding="utf-8"))
+    assert "verified_grade" not in expected, "the anchor must predate Stage 5"
+    # The anchor predates two renames. Stage 8 changed public field
+    # names without changing any value, so the anchor is compared under
+    # its own historical names rather than being rewritten — rewriting a
+    # frozen artifact to match new code destroys what makes it an anchor.
+    renamed = {
+        "overall": "maintainability_estimate",
+        "overall_range": "maintainability_range",
+        "grade_blockers": "verified_grade_blockers",
+    }
+    return {renamed.get(key, key): value for key, value in expected.items()}
+
+
+def _pre_anchor_score(report: dict) -> dict:
+    return {
+        key: value for key, value in report["score"].items()
+        if key not in POST_ANCHOR_FIELDS
+    }
+
+
+def _assert_unchanged_anchor_fields(shipped: dict, expected: dict) -> None:
+    # `reference` gained disclosures, not a meaning: what the multiple is
+    # of, which parsed languages it is not, and (3.9.0) when the corpus was
+    # measured. Number unchanged.
+    changed = {
+        "categories", "maintainability_range", "grade",
+        "verified_grade_blockers", "aspects", "rubric", "reference",
+    }
+    assert {key: value for key, value in shipped.items() if key not in changed} == {
+        key: value for key, value in expected.items() if key not in changed | {"grade"}
+    }
+
+
+def _assert_not_applicable_deltas(shipped: dict, expected: dict, report: dict) -> None:
+    # aspects gained the Class 5 opt-in coverage aspect. This fixture opts
+    # no suite in, so test_effectiveness is NotApplicable — present and
+    # None — and every aspect the anchor recorded is otherwise unchanged.
+    assert shipped["reference"] == {
+        **expected["reference"],
+        "corpus_languages": CORPUS_LANGUAGES,
+        "unanchored_languages": shipped["reference"]["unanchored_languages"],
+        "corpus_note": shipped["reference"]["corpus_note"],
+        "corpus_measured": shipped["reference"]["corpus_measured"],
+    }
+    assert shipped["categories"] == {
+        **expected["categories"], "analyzability": 4.6, "modifiability": 5.0,
+    }
+    assert shipped["aspects"] == {**expected["aspects"], "test_effectiveness": None}
+    # The published rubric moved test_effectiveness from `unscored` to a
+    # scored aspect and reweighted testability to seat it (the other three
+    # scaled by 0.8 so the category renormalizes to its old value while
+    # coverage is NotApplicable). Stated as deltas on the frozen anchor.
+    class5_testability = {
+        "test_presence": 0.40, "declaration_size": 0.24,
+        "policy_gates": 0.16, "test_effectiveness": 0.20,
+    }
+    assert shipped["rubric"] == {
+        **expected["rubric"],
+        "category_aspects": {**expected["rubric"]["category_aspects"],
+                             "testability": class5_testability},
+        "unscored": {
+            name: reason for name, reason in expected["rubric"]["unscored"].items()
+            if name != "test_effectiveness"
+        },
+    }
+    assert shipped["maintainability_range"] == [
+        shipped["maintainability_estimate"], shipped["maintainability_estimate"],
+    ]
+    # The anchor recorded "A" and the verified grade is "A+". That delta
+    # is stage 6's NotApplicable exclusion, documented above — not a
+    # stage 8 effect, which renamed fields without moving any value.
+    assert report["score"]["verified_grade"] == "A+"
+    assert "grade" not in shipped, "stage 8 removed the compatibility grade"
+    assert shipped["verified_grade_blockers"] == []
+
+
 #: The corpus the shipped reference block names. 2.0.0 extended it from
 #: three languages to eight, 3.0.0's recalibration to thirteen and 4.0.0's
 #: to fifteen; `test_readme_claims` holds the report to `corpus.json`
@@ -291,64 +369,10 @@ def test_not_applicable_rollup_is_the_only_change_to_the_pre_stage_five_anchor(
     historical anchor exactly.
     """
     report = build_report(_fixture_repo(tmp_path / "fixture"), load_config(None))
-    expected = json.loads(PRE_STAGE5_SCORE.read_text(encoding="utf-8"))
-    assert "verified_grade" not in expected, "the anchor must predate Stage 5"
-
-    # The anchor predates two renames. Stage 8 changed public field
-    # names without changing any value, so the anchor is compared under
-    # its own historical names rather than being rewritten — rewriting a
-    # frozen artifact to match new code destroys what makes it an anchor.
-    renamed = {"overall": "maintainability_estimate", "overall_range": "maintainability_range",
-               "grade_blockers": "verified_grade_blockers"}
-    expected = {renamed.get(key, key): value for key, value in expected.items()}
-
-    shipped = {key: value for key, value in report["score"].items()
-               if key not in POST_ANCHOR_FIELDS}
-
-    changed = {"categories", "maintainability_range", "grade",
-               "verified_grade_blockers", "aspects", "rubric", "reference"}
-    assert {key: value for key, value in shipped.items() if key not in changed} == {
-        key: value for key, value in expected.items() if key not in changed | {"grade"}
-    }
-    # `reference` gained disclosures, not a meaning: what the multiple is
-    # of, which parsed languages it is not, and (3.9.0) when the corpus was
-    # measured. Number unchanged.
-    assert shipped["reference"] == {
-        **expected["reference"],
-        "corpus_languages": CORPUS_LANGUAGES,
-        "unanchored_languages": shipped["reference"]["unanchored_languages"],
-        "corpus_note": shipped["reference"]["corpus_note"],
-        "corpus_measured": shipped["reference"]["corpus_measured"],
-    }
-    assert shipped["categories"] == {
-        **expected["categories"],
-        "analyzability": 4.6,
-        "modifiability": 5.0,
-    }
-    # aspects gained the Class 5 opt-in coverage aspect. This fixture opts
-    # no suite in, so test_effectiveness is NotApplicable — present and
-    # None — and every aspect the anchor recorded is otherwise unchanged.
-    assert shipped["aspects"] == {**expected["aspects"], "test_effectiveness": None}
-    # The published rubric moved test_effectiveness from `unscored` to a
-    # scored aspect and reweighted testability to seat it (the other three
-    # scaled by 0.8 so the category renormalizes to its old value while
-    # coverage is NotApplicable). Stated as deltas on the frozen anchor.
-    class5_testability = {"test_presence": 0.40, "declaration_size": 0.24,
-                          "policy_gates": 0.16, "test_effectiveness": 0.20}
-    assert shipped["rubric"] == {
-        **expected["rubric"],
-        "category_aspects": {**expected["rubric"]["category_aspects"],
-                             "testability": class5_testability},
-        "unscored": {name: reason for name, reason in expected["rubric"]["unscored"].items()
-                     if name != "test_effectiveness"},
-    }
-    assert shipped["maintainability_range"] == [shipped["maintainability_estimate"], shipped["maintainability_estimate"]]
-    # The anchor recorded "A" and the verified grade is "A+". That delta
-    # is stage 6's NotApplicable exclusion, documented above — not a
-    # stage 8 effect, which renamed fields without moving any value.
-    assert report["score"]["verified_grade"] == "A+"
-    assert "grade" not in shipped, "stage 8 removed the compatibility grade"
-    assert shipped["verified_grade_blockers"] == []
+    expected = _renamed_anchor()
+    shipped = _pre_anchor_score(report)
+    _assert_unchanged_anchor_fields(shipped, expected)
+    _assert_not_applicable_deltas(shipped, expected, report)
 
 
 def test_verification_does_not_disturb_the_rest_of_the_document(tmp_path: Path) -> None:

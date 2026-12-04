@@ -126,8 +126,15 @@ def _paths_named_in_prompt(prompt: str) -> set[str]:
     }
 
 
-def _paths_the_audit_produced(report: dict) -> set[str]:
-    """Every file path the audit actually located as a finding or target."""
+def _paths_from_finding_item(item: dict) -> set[str]:
+    paths = {item["path"]} if item.get("path") else set()
+    duplicate = item.get("duplicate_of") or {}
+    if isinstance(duplicate, dict) and duplicate.get("path"):
+        paths.add(duplicate["path"])
+    return paths
+
+
+def _paths_from_finding_lists(report: dict) -> set[str]:
     paths: set[str] = set()
     for key in (
         "work_order",
@@ -142,15 +149,21 @@ def _paths_the_audit_produced(report: dict) -> set[str]:
         for item in report.get(key) or []:
             if not isinstance(item, dict):
                 continue
-            if item.get("path"):
-                paths.add(item["path"])
-            duplicate = item.get("duplicate_of") or {}
-            if isinstance(duplicate, dict) and duplicate.get("path"):
-                paths.add(duplicate["path"])
+            paths |= _paths_from_finding_item(item)
+    return paths
+
+
+def _paths_from_duplicate_blocks(report: dict) -> set[str]:
+    paths: set[str] = set()
     for block in report.get("duplicate_blocks") or []:
         for location in block.get("locations") or []:
             paths.add(str(location).split(":")[0])
     return paths
+
+
+def _paths_the_audit_produced(report: dict) -> set[str]:
+    """Every file path the audit actually located as a finding or target."""
+    return _paths_from_finding_lists(report) | _paths_from_duplicate_blocks(report)
 
 
 def test_every_prompt_target_is_a_finding_the_audit_produced(tmp_path: Path) -> None:

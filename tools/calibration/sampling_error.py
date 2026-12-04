@@ -107,23 +107,17 @@ def score_shift(rows: list[dict], references: dict[str, float],
     ]
 
 
-def main() -> int:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     parser.add_argument("--iterations", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=20260812)
     parser.add_argument("--jobs", type=int, default=1,
                         help="Fit this many resamples at once; the result is the same.")
-    args = parser.parse_args()
+    return parser
 
-    payload = json.loads(MEASUREMENTS.read_text(encoding="utf-8"))
-    rows = payload["measurements"]
-    references = derive_references(rows)
-    measured = _fit(rows, references)
 
-    print(f"corpus: {len(rows)} repositories, measured {payload['measured_on']}")
-    print(f"shipped constant : {CALIBRATION_C}")
-    print(f"measured constant: {measured}\n")
-
+def _report_noise(rows: list[dict], args: argparse.Namespace) -> None:
+    """Question 1: does the shipped constant sit inside the bootstrap interval?"""
     print(f"bootstrap: {args.iterations} resamples of {len(rows)} with replacement")
     draws = bootstrap(rows, args.iterations, args.seed, jobs=args.jobs)
     lower = draws[int(len(draws) * 0.025)]
@@ -136,6 +130,9 @@ def main() -> int:
     print(f"  shipped {CALIBRATION_C} lies {'INSIDE' if inside else 'OUTSIDE'} that interval")
     print(f"  {below:.1%} of resampled corpora fit a constant at or below the shipped one\n")
 
+
+def _report_rollup(rows: list[dict], references: dict[str, float], measured: float) -> None:
+    """Question 2: does each constant still roll the corpus median to 4.0?"""
     print("does each constant do its job (corpus median rolls to 4.0)?")
     for label, value in (("shipped", CALIBRATION_C), ("measured", measured)):
         overalls = [_corpus_overall(row, references, value) for row in rows]
@@ -143,6 +140,10 @@ def main() -> int:
               f"{statistics.median(overalls):.2f}")
     print()
 
+
+def _report_published_effect(rows: list[dict], references: dict[str, float],
+                             measured: float) -> None:
+    """Question 3: does the difference change any score as published?"""
     print("effect on published scores (one decimal place)")
     shifts = score_shift(rows, references, CALIBRATION_C, measured)
     deltas = sorted(abs(new - old) for _, old, new in shifts)
@@ -155,6 +156,9 @@ def main() -> int:
     for name, old, new in changed[:10]:
         print(f"    {name:22s} {old:.2f} -> {new:.2f}   ({round(old, 1)} -> {round(new, 1)})")
 
+
+def _report_references(references: dict[str, float]) -> None:
+    """How far each re-derived reference dimension moved from the shipped one."""
     print("\nreference dimensions, shipped vs measured")
     for name, shipped in sorted(DIMENSION_REFERENCES.items()):
         now = references.get(name)
@@ -162,6 +166,24 @@ def main() -> int:
             continue
         change = (now - shipped) / shipped * 100 if shipped else float("nan")
         print(f"  {name:14s} {shipped:8.4f} -> {now:8.4f}  ({change:+.1f}%)")
+
+
+def main() -> int:
+    args = _parser().parse_args()
+
+    payload = json.loads(MEASUREMENTS.read_text(encoding="utf-8"))
+    rows = payload["measurements"]
+    references = derive_references(rows)
+    measured = _fit(rows, references)
+
+    print(f"corpus: {len(rows)} repositories, measured {payload['measured_on']}")
+    print(f"shipped constant : {CALIBRATION_C}")
+    print(f"measured constant: {measured}\n")
+
+    _report_noise(rows, args)
+    _report_rollup(rows, references, measured)
+    _report_published_effect(rows, references, measured)
+    _report_references(references)
     return 0
 
 

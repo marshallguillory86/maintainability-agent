@@ -183,30 +183,42 @@ def _analyzer_row(path: Path, config: dict) -> tuple[dict | None, dict | None, d
     return (
         analyzer_pressures(analysis.measurements, thresholds),
         analyzer_production_pressures(analysis.measurements, thresholds),
-        {
-            "tools": sorted(item.slug for item in analysis.coverage if item.contributed),
-            # Which version of each tool produced this row. Determinism is
-            # only promised against pinned analyzer versions, so a corpus
-            # measured half on lizard 1.23 and half on 1.24 is not one
-            # corpus — and without this field nobody could tell.
-            "versions": {
-                item.slug: item.version
-                for item in analysis.coverage
-                if item.contributed and item.version
-            },
-            "unexamined": analysis.gaps(),
-            "single_source": analysis.single_source_concerns(),
-            # A tool that applied and measured nothing, and why. Without it
-            # a row that lost radon to a timeout looked like one radon never
-            # applied to, so the corpus moved with the machine unrecorded
-            # (#312). Not installed or not applicable is not a loss.
-            "did_not_contribute": {
-                item.slug: "parse-error" if item.parse_error else item.outcome
-                for item in sorted(analysis.coverage, key=lambda item: item.slug)
-                if not item.contributed and item.outcome in _LOST_OUTCOMES
-            },
-        },
+        _coverage_record(analysis),
     )
+
+
+def _coverage_record(analysis) -> dict:
+    """Which tools measured the row, at which versions, and which were lost."""
+    return {
+        "tools": sorted(item.slug for item in analysis.coverage if item.contributed),
+        # Which version of each tool produced this row. Determinism is
+        # only promised against pinned analyzer versions, so a corpus
+        # measured half on lizard 1.23 and half on 1.24 is not one
+        # corpus — and without this field nobody could tell.
+        "versions": _contributing_versions(analysis.coverage),
+        "unexamined": analysis.gaps(),
+        "single_source": analysis.single_source_concerns(),
+        "did_not_contribute": _lost_tools(analysis.coverage),
+    }
+
+
+def _contributing_versions(coverage) -> dict[str, str]:
+    """The version of every contributing tool that reported one."""
+    return {item.slug: item.version for item in coverage if item.contributed and item.version}
+
+
+def _lost_tools(coverage) -> dict[str, str]:
+    """A tool that applied and measured nothing, and why.
+
+    Without it a row that lost radon to a timeout looked like one radon
+    never applied to, so the corpus moved with the machine unrecorded
+    (#312). Not installed or not applicable is not a loss.
+    """
+    return {
+        item.slug: "parse-error" if item.parse_error else item.outcome
+        for item in sorted(coverage, key=lambda item: item.slug)
+        if not item.contributed and item.outcome in _LOST_OUTCOMES
+    }
 
 
 _LOST_OUTCOMES = frozenset({"ran", "timed-out", "failed", "not-working"})

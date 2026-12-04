@@ -295,6 +295,9 @@ MEASUREMENT_PATH = (
     "_bands", "_banner", "_catalog", "_config_defaults", "_criteria_scope",
     "_finding_match", "_operator_reads", "_ratio_adapters", "_runner",
     "_stored_grants", "_user_config", "_walk", "_xml", "config", "evidence", "git_tools",
+    # Split from `_metrics_types` at the size line; it decides which files
+    # are tests and which suffixes are source, so it moves measurements.
+    "_source_kinds",
 )
 
 #: Reachable from the list above and deliberately not in it, each with the

@@ -31,6 +31,11 @@ PACKAGE = ROOT / "src" / "maintainability_audit"
 # Keeping the foundation spawners in one layer is what makes the
 # analyzer half of that rule checkable.
 FOUNDATIONS = {"_metrics_types", "_masking", "_hotspots", "_scan_history", "config",
+               # Split from `_metrics_types` and `_scan_history` at the
+               # size line, and foundations for the same reasons they are:
+               # which files are tests or source, and the stored record
+               # shape, both with no internal imports.
+               "_source_kinds", "_scan_record",
                # `_grammar` answers "how many are we talking about" for a
                # sentence built from a measured population. A foundation
                # because both the scorer (the corpus note) and the skins
@@ -360,6 +365,10 @@ ENTRY = {"cli", "__main__", "mcp_server", "_first_run", "_mcp_setup", "_mcp_audi
          "_gates",
          "_grant_ledger", "_setup_persist", "_setup_errors",
          "_skill_install", "_mcp_gate", "_mcp_resources",
+         # The remediation loop an MCP audit runs after the report exists:
+         # record the scan, read the series back, the baseline. Split from
+         # `_mcp_audit` at the size line, and entry for the same reason.
+         "_mcp_loop",
          # --update / --install-updater (D230): an operator action that
          # installs and exits, entry beside `_skill_install`.
          "_self_update",

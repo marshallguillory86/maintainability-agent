@@ -514,29 +514,14 @@ def build_report(
     """
     if run_analyzers is None:
         run_analyzers = analyzers_run_default(config)
-    # Before anything is measured: what languages are here, and whose
-    # code is it. Everything downstream reads this rather than guessing
-    # from directory names, which is what let a vendored tree and 10,759
-    # generated files into a repository's score.
-    inventory = discover(root, config)
-    not_ours = inventory.not_ours()
-    asset_dirs = inventory.asset_dirs()
-    # One index for the whole audit: each file is read once and parsed
-    # once, rather than once per scanner.
-    source = SourceIndex()
-    files, file_metrics, function_metrics = collect_metrics(
-        root, config, only_paths, source, excluded=not_ours, asset_dirs=asset_dirs)
+    inventory, asset_dirs, source, (files, file_metrics, function_metrics) = _read_tree(
+        root, config, only_paths)
     # After `collect_metrics`: the analyzer tier completes its criterion
     # set from these readings (see `_analyzer_sections`).
     analyzer = analyzer_sections(root, config, run_analyzers, function_metrics)
-    thresholds = config["thresholds"]
     source_files = [p for p in files  # assets keep file length, leave corpus scans (Class 4)
                     if not _in_asset_dir(p.relative_to(root).as_posix(), asset_dirs)]
-    dupes = duplicate_blocks(root, source_files, int(thresholds["duplicate_block_lines"]), source)
-    near_duplicates = near_duplicate_findings(root, source_files, source)
-    dead = dead_declarations(root, source_files, source)
-    idioms = divergent_idioms(root, source_files, config, source)
-    risks = risk_findings(root, source_files, config, source)
+    dupes, near_duplicates, dead, idioms, risks = _corpus_scans(root, source_files, config, source)
     # `None` when this is not a worktree, which the clean-worktree
     # gate must be able to tell apart from an empty status (D37).
     git_status = worktree_status(root)
@@ -558,6 +543,46 @@ def build_report(
     report["tdd_structure"] = describe_tdd(root, file_metrics, function_metrics, source)
     _attach_test_suite(report, root, config)
     report["score"] = score_report(report, analyzer["pressures"])
+    _attach_after_the_score(report, root, config, function_metrics, source_files, source,
+                            only_paths, changed_revspec, security_pillar)
+    return report
+
+
+def _read_tree(root: Path, config: dict[str, Any], only_paths: set[str] | None) -> tuple[Any, ...]:
+    """The inventory, its asset directories, the shared source index, and the metrics."""
+    # Before anything is measured: what languages are here, and whose
+    # code is it. Everything downstream reads this rather than guessing
+    # from directory names, which is what let a vendored tree and 10,759
+    # generated files into a repository's score.
+    inventory = discover(root, config)
+    not_ours = inventory.not_ours()
+    asset_dirs = inventory.asset_dirs()
+    # One index for the whole audit: each file is read once and parsed
+    # once, rather than once per scanner.
+    source = SourceIndex()
+    metrics = collect_metrics(
+        root, config, only_paths, source, excluded=not_ours, asset_dirs=asset_dirs)
+    return inventory, asset_dirs, source, metrics
+
+
+def _corpus_scans(root: Path, source_files: list[Path], config: dict[str, Any],
+                  source: SourceIndex) -> tuple[Any, ...]:
+    """The cross-file scanners, in the order they have always run."""
+    thresholds = config["thresholds"]
+    dupes = duplicate_blocks(root, source_files, int(thresholds["duplicate_block_lines"]), source)
+    near_duplicates = near_duplicate_findings(root, source_files, source)
+    dead = dead_declarations(root, source_files, source)
+    idioms = divergent_idioms(root, source_files, config, source)
+    risks = risk_findings(root, source_files, config, source)
+    return dupes, near_duplicates, dead, idioms, risks
+
+
+def _attach_after_the_score(
+    report: dict[str, Any], root: Path, config: dict[str, Any], function_metrics: Any,
+    source_files: list[Path], source: SourceIndex, only_paths: set[str] | None,
+    changed_revspec: str | None, security_pillar: str | None,
+) -> None:
+    """Everything that reads the sealed score, in the order each depends on the last."""
     _attach_policy(report, root, config, function_metrics, changed_revspec)
     # Condition rolls up aspects; practice stays a separate axis (ADR 007).
     report["practice"] = practice_level(root, config).as_dict()
@@ -570,4 +595,3 @@ def build_report(
     # rubric needs the scored report to recompute against.
     report["work_order"] = work_order(report, thresholds=config["thresholds"])
     _attach_economics(report, config)
-    return report

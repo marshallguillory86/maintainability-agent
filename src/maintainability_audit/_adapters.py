@@ -213,13 +213,8 @@ class Adapter(Protocol):
 
 
 @dataclass
-class BaseAdapter:
-    """Shared plumbing so an adapter is mostly its parser.
-
-    Subclasses set the class attributes and implement ``_read``. The
-    exception handling lives here so no adapter can forget it: a tool whose
-    output shape changed must degrade to a stated gap, never to silence.
-    """
+class _AdapterIdentity:
+    """What a tool is called, how it is spawned, and its scratch space."""
 
     slug: str = ""
     emits: str = "metric"
@@ -262,14 +257,10 @@ class BaseAdapter:
     def version_argv(self) -> tuple[str, ...]:
         return (self.executable, self.version_flag)
 
-    def installed_version(self) -> str | None:
-        """The version from package metadata, when the CLI cannot say."""
-        if not self.distribution:
-            return None
-        try:
-            return f"{self.distribution} {metadata.version(self.distribution)}"
-        except metadata.PackageNotFoundError:
-            return None
+
+@dataclass
+class _ExclusionSpelling(_AdapterIdentity):
+    """How this tool is told what not to read, in its own matcher's dialect."""
 
     # How this tool spells "skip these". Empty means it has no exclusion
     # flag and must be filtered another way.
@@ -291,46 +282,6 @@ class BaseAdapter:
     #   regex     — pylint `--ignore-paths`, `re.match` on the full path
     #   rel_regex — mypy `--exclude`, `re.search` on cwd-relative path
     exclude_dialect: str = "path"
-    # Installed distribution name, for tools whose CLI has no version flag.
-    # multimetric is one: `--version` is not an option, so it exits 2 with
-    # usage text and a CLI-only probe reports a working tool as broken.
-    # P1 now depends on recording which version ran, so a tool that cannot
-    # say must be asked another way rather than left blank.
-    distribution: str = ""
-
-    def exclusions(self, excludes: Sequence[str], root: Path | None = None) -> tuple[str, ...]:
-        """Translate the audit's exclude patterns into this tool's dialect.
-
-        Without this, every analyzer walks `.venv`, `node_modules` and
-        `build` and reports third-party code as the user's. Measured
-        before it was added: vulture returned 517 dead-code findings on
-        this repository and **all 517 were inside `.venv`**. A report that
-        blames a user for a vendored library is worse than no report.
-
-        Two inputs. The operator's patterns are names, passed through as
-        written. The inventory's trees are locations and are translated
-        into `exclude_dialect` first — `lib` in a regex flag matches
-        `src/lib`, and that is the directory-name list ADR 010 rejected
-        arriving through a command line.
-
-        `if not excludes` was the second half of the same bug:
-        `Exclusions` is a tuple over the *patterns*, so a repository with
-        no operator excludes and a discovered `lib/` read as "nothing to
-        exclude" — the exact case discovery exists for.
-        """
-        if not self.exclude_flag:
-            return ()
-        entries = self.operator_patterns(excludes, root) + self.tree_patterns(
-            getattr(excludes, "trees", ()), root
-        )
-        if not entries:
-            return ()
-        if self.exclude_repeat:
-            repeated: list[str] = []
-            for entry in entries:
-                repeated.extend((self.exclude_flag, entry))
-            return tuple(repeated)
-        return (self.exclude_flag, self.exclude_separator.join(entries))
 
     def operator_patterns(self, excludes: Sequence[str], root: Path | None = None) -> tuple[str, ...]:
         """The operator's exclude names, spelled for this tool's matcher.
@@ -369,35 +320,52 @@ class BaseAdapter:
             return False
         return bool(getattr(excludes, "trees", ()))
 
-    def invocation(
-        self, root: Path, paths: Iterable[str] | None = None,
-        excludes: Sequence[str] = (),
-    ) -> Invocation:
-        targets = tuple(paths) if paths else (str(root),)
-        return Invocation(
-            argv=(
-                self.executable, *self.extra_args,
-                *self.exclusions(excludes, root), *targets,
-            ),
-            findings_exit_codes=self.findings_exit_codes,
-            cwd=root if self.exclude_dialect == "rel_regex" else None,
-        )
 
-    def target_files(self, root: Path, excludes: Sequence[str] = ()) -> tuple[str, ...] | None:
-        """The explicit files this tool is handed, or None when it walks a directory."""
-        return None
+@dataclass
+class _ExclusionArguments(_ExclusionSpelling):
+    """The exclusion arguments one command line carries."""
 
-    def invocations(self, root: Path, excludes: Sequence[str] = ()) -> list[Invocation]:
-        """Every run needed to read the whole tree.
+    def exclusions(self, excludes: Sequence[str], root: Path | None = None) -> tuple[str, ...]:
+        """Translate the audit's exclude patterns into this tool's dialect.
 
-        One, for a tool that walks a directory. For a tool handed explicit
-        files, one per batch that fits a command line — the list used to
-        be cut to one argv instead, so the largest trees were read in part.
+        Without this, every analyzer walks `.venv`, `node_modules` and
+        `build` and reports third-party code as the user's. Measured
+        before it was added: vulture returned 517 dead-code findings on
+        this repository and **all 517 were inside `.venv`**. A report that
+        blames a user for a vendored library is worse than no report.
+
+        Two inputs. The operator's patterns are names, passed through as
+        written. The inventory's trees are locations and are translated
+        into `exclude_dialect` first — `lib` in a regex flag matches
+        `src/lib`, and that is the directory-name list ADR 010 rejected
+        arriving through a command line.
+
+        `if not excludes` was the second half of the same bug:
+        `Exclusions` is a tuple over the *patterns*, so a repository with
+        no operator excludes and a discovered `lib/` read as "nothing to
+        exclude" — the exact case discovery exists for.
         """
-        files = self.target_files(root, excludes)
-        if not files:
-            return [self.invocation(root, excludes=excludes)]
-        return [self.invocation(root, batch, excludes=excludes) for batch in batches(files)]
+        if not self.exclude_flag:
+            return ()
+        entries = self.operator_patterns(excludes, root) + self.tree_patterns(
+            getattr(excludes, "trees", ()), root
+        )
+        if not entries:
+            return ()
+        if self.exclude_repeat:
+            repeated: list[str] = []
+            for entry in entries:
+                repeated.extend((self.exclude_flag, entry))
+            return tuple(repeated)
+        return (self.exclude_flag, self.exclude_separator.join(entries))
+
+
+@dataclass
+class _OutputReading(_ExclusionArguments):
+    """Reading output, where no adapter can forget the exception handling.
+
+    A tool whose output shape changed must degrade to a stated gap, never to silence.
+    """
 
     def parse(self, result: ToolResult) -> Extraction:
         if not result.usable:
@@ -433,6 +401,61 @@ class BaseAdapter:
 
     def _read(self, result: ToolResult) -> Extraction:
         raise NotImplementedError
+
+
+@dataclass
+class BaseAdapter(_OutputReading):
+    """Shared plumbing so an adapter is mostly its parser.
+
+    Subclasses set the class attributes and implement ``_read``. Each layer
+    beneath is a dataclass, so the fields keep their order and constructor.
+    """
+
+    # Installed distribution name, for tools whose CLI has no version flag.
+    # multimetric is one: `--version` is not an option, so it exits 2 with
+    # usage text and a CLI-only probe reports a working tool as broken.
+    # P1 now depends on recording which version ran, so a tool that cannot
+    # say must be asked another way rather than left blank.
+    distribution: str = ""
+
+    def installed_version(self) -> str | None:
+        """The version from package metadata, when the CLI cannot say."""
+        if not self.distribution:
+            return None
+        try:
+            return f"{self.distribution} {metadata.version(self.distribution)}"
+        except metadata.PackageNotFoundError:
+            return None
+
+    def invocation(
+        self, root: Path, paths: Iterable[str] | None = None,
+        excludes: Sequence[str] = (),
+    ) -> Invocation:
+        targets = tuple(paths) if paths else (str(root),)
+        return Invocation(
+            argv=(
+                self.executable, *self.extra_args,
+                *self.exclusions(excludes, root), *targets,
+            ),
+            findings_exit_codes=self.findings_exit_codes,
+            cwd=root if self.exclude_dialect == "rel_regex" else None,
+        )
+
+    def target_files(self, root: Path, excludes: Sequence[str] = ()) -> tuple[str, ...] | None:
+        """The explicit files this tool is handed, or None when it walks a directory."""
+        return None
+
+    def invocations(self, root: Path, excludes: Sequence[str] = ()) -> list[Invocation]:
+        """Every run needed to read the whole tree.
+
+        One, for a tool that walks a directory. For a tool handed explicit
+        files, one per batch that fits a command line — the list used to
+        be cut to one argv instead, so the largest trees were read in part.
+        """
+        files = self.target_files(root, excludes)
+        if not files:
+            return [self.invocation(root, excludes=excludes)]
+        return [self.invocation(root, batch, excludes=excludes) for batch in batches(files)]
 
 
 def measurements_only(extraction: Extraction, adapter: BaseAdapter) -> tuple[Measurement, ...]:
@@ -535,8 +558,6 @@ def apply_staleness(adapter: Any, root: Path, excludes: Any,
     because advice derived from stale compilation must not read like
     advice about the tree as it stands (P8).
     """
-    from dataclasses import replace
-
     measures = getattr(adapter, "staleness", None)
     if measures is None:
         return None, extraction

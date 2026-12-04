@@ -79,20 +79,26 @@ def anchors(path: Path) -> set[str]:
     return {slug(heading) for heading in ATX_HEADING.findall(path.read_text(encoding="utf-8"))}
 
 
+def _internal_link_violation(source: Path, label: str, target: str) -> str | None:
+    if target.startswith(("http://", "https://", "mailto:")):
+        return None
+    path_part, _, fragment = target.partition("#")
+    destination = source if not path_part else (source.parent / path_part).resolve()
+    where = source.relative_to(ROOT)
+    if not destination.exists():
+        return f"{where}: [{label}] -> {target} (no such file)"
+    if fragment and destination.suffix == ".md" and fragment not in anchors(destination):
+        return f"{where}: [{label}] -> {target} (no such heading)"
+    return None
+
+
 def test_every_internal_link_resolves_to_a_file_and_an_anchor() -> None:
     broken: list[str] = []
     for source in AUTHORED:
         for label, target in LINK.findall(source.read_text(encoding="utf-8")):
-            if target.startswith(("http://", "https://", "mailto:")):
-                continue
-            path_part, _, fragment = target.partition("#")
-            destination = source if not path_part else (source.parent / path_part).resolve()
-            where = source.relative_to(ROOT)
-            if not destination.exists():
-                broken.append(f"{where}: [{label}] -> {target} (no such file)")
-                continue
-            if fragment and destination.suffix == ".md" and fragment not in anchors(destination):
-                broken.append(f"{where}: [{label}] -> {target} (no such heading)")
+            violation = _internal_link_violation(source, label, target)
+            if violation:
+                broken.append(violation)
 
     assert not broken, "broken documentation links:\n" + "\n".join(broken)
 
@@ -195,6 +201,34 @@ def test_a_quoted_study_result_matches_an_approved_summary_verbatim() -> None:
     )
 
 
+def _possible_table_orphans(source: Path) -> list[str]:
+    orphans: list[str] = []
+    previous = ""
+    in_code = False
+    for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), start=1):
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_code = not in_code
+        if not in_code and stripped.startswith("|") and not previous.startswith("|"):
+            # Legitimate only as a header, which a separator follows.
+            orphans.append(f"{source.relative_to(ROOT)}:{number}: {stripped[:60]}")
+        if not in_code and stripped:
+            previous = stripped
+    return orphans
+
+
+def _real_table_orphans(orphans: list[str], text_by_file: dict[Path, list[str]]) -> list[str]:
+    real: list[str] = []
+    for entry in orphans:
+        path_part, number, _ = entry.split(":", 2)
+        source = next(s for s in AUTHORED if str(s.relative_to(ROOT)) == path_part)
+        lines = text_by_file[source]
+        following = lines[int(number)].strip() if int(number) < len(lines) else ""
+        if not re.match(r"^\|[\s:|-]+\|$", following):
+            real.append(entry)
+    return real
+
+
 def test_no_markdown_table_is_split_by_prose() -> None:
     """A row separated from its header renders as literal pipes.
 
@@ -206,28 +240,11 @@ def test_no_markdown_table_is_split_by_prose() -> None:
     """
     orphans: list[str] = []
     for source in AUTHORED:
-        previous = ""
-        in_code = False
-        for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), start=1):
-            stripped = line.strip()
-            if stripped.startswith("```"):
-                in_code = not in_code
-            if not in_code and stripped.startswith("|") and not previous.startswith("|"):
-                # Legitimate only as a header, which a separator follows.
-                orphans.append(f"{source.relative_to(ROOT)}:{number}: {stripped[:60]}")
-            if not in_code and stripped:
-                previous = stripped
+        orphans.extend(_possible_table_orphans(source))
         # A header row is reported above but is fine; drop rows whose
         # successor is a separator by re-reading with one line of context.
     text_by_file = {source: source.read_text(encoding="utf-8").splitlines() for source in AUTHORED}
-    real = []
-    for entry in orphans:
-        path_part, number, _ = entry.split(":", 2)
-        source = next(s for s in AUTHORED if str(s.relative_to(ROOT)) == path_part)
-        lines = text_by_file[source]
-        following = lines[int(number)].strip() if int(number) < len(lines) else ""
-        if not re.match(r"^\|[\s:|-]+\|$", following):
-            real.append(entry)
+    real = _real_table_orphans(orphans, text_by_file)
 
     assert not real, "markdown table rows orphaned from their header:\n" + "\n".join(real)
 

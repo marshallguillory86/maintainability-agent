@@ -200,6 +200,38 @@ def _dotted(node: ast.expr) -> str | None:
     return ".".join(reversed(parts))
 
 
+def _import_aliases(node: ast.Import, package: str) -> set[str]:
+    """Return spellings from an import statement that reach `package`."""
+    return {
+        _spelled_as(alias) for alias in node.names
+        if _is_package(alias.name, package)
+    }
+
+
+def _from_import_names(
+    node: ast.ImportFrom, package: str, members: set[str]
+) -> tuple[set[str], set[str]]:
+    """Return package aliases and direct members from a from-import."""
+    aliases: set[str] = set()
+    direct: set[str] = set()
+    base = node.module or ""
+    for alias in node.names:
+        # Members first: `from subprocess import run` names a
+        # member, and `subprocess.run` also reads as "inside the
+        # package" to the test below -- which is how the first
+        # draft of this reclassified every direct import as a
+        # module alias, caught by the spelling falsifier.
+        if _is_package(base, package) and alias.name in members:
+            direct.add(alias.asname or alias.name)
+        # `from xml import etree` names the package one level
+        # down, so the module is what `base.name` spells.
+        elif _is_package(f"{base}.{alias.name}", package) or _is_package(
+            base, package
+        ):
+            aliases.add(alias.asname or alias.name)
+    return aliases, direct
+
+
 def reachable_names(
     module: ast.Module, package: str, members: set[str]
 ) -> tuple[set[str], set[str]]:
@@ -223,26 +255,13 @@ def reachable_names(
     direct: set[str] = set()
     for node in ast.walk(module):
         if isinstance(node, ast.Import):
-            aliases |= {
-                _spelled_as(alias) for alias in node.names
-                if _is_package(alias.name, package)
-            }
+            aliases |= _import_aliases(node, package)
         elif isinstance(node, ast.ImportFrom):
-            base = node.module or ""
-            for alias in node.names:
-                # Members first: `from subprocess import run` names a
-                # member, and `subprocess.run` also reads as "inside the
-                # package" to the test below -- which is how the first
-                # draft of this reclassified every direct import as a
-                # module alias, caught by the spelling falsifier.
-                if _is_package(base, package) and alias.name in members:
-                    direct.add(alias.asname or alias.name)
-                # `from xml import etree` names the package one level
-                # down, so the module is what `base.name` spells.
-                elif _is_package(f"{base}.{alias.name}", package) or _is_package(
-                    base, package
-                ):
-                    aliases.add(alias.asname or alias.name)
+            imported_aliases, imported_direct = _from_import_names(
+                node, package, members
+            )
+            aliases |= imported_aliases
+            direct |= imported_direct
     return aliases, direct
 
 

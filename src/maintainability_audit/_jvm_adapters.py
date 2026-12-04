@@ -368,29 +368,40 @@ class SpotBugsAdapter(BaseAdapter):
         ))
 
     def _finding_of(self, instance: Any) -> Finding:
-        # Real BugCollection nests SourceLine under Class and Method
-        # beside a primary sibling (48293d3 audit M3): search all
-        # descendants and prefer the first that actually names a
-        # sourcepath, so a bug with only nested lines is still located.
-        located = next(
-            (
-                node for node in instance.iter("SourceLine")
-                if node.get("sourcepath")
-            ),
-            None,
-        )
-        source_path = located.get("sourcepath") or "" if located is not None else ""
-        start = located.get("start") if located is not None else None
-        short = instance.find("ShortMessage")
-        message = (short.text or "").strip() if short is not None else ""
+        source_path, line = _bug_location(instance)
         return Finding(
             # Every SpotBugs category — STYLE included — lands on the
             # one declared concern; claiming more would repeat the
             # Checkstyle H1 overclaim.
             concept="style",
             path=source_path,
-            line=int(start) if start and start.isdigit() else None,
-            message=message or instance.get("type") or instance.get("category") or "",
+            line=line,
+            message=_bug_message(instance),
             tool=self.slug,
             rule=instance.get("type"),
         )
+
+
+def _bug_location(instance: Any) -> tuple[str, int | None]:
+    """``(sourcepath, line)`` for one BugInstance, empty when it names none.
+
+    Real BugCollection nests SourceLine under Class and Method beside a
+    primary sibling (48293d3 audit M3): search all descendants and prefer
+    the first that actually names a sourcepath, so a bug with only nested
+    lines is still located.
+    """
+    located = next(
+        (node for node in instance.iter("SourceLine") if node.get("sourcepath")),
+        None,
+    )
+    if located is None:
+        return "", None
+    start = located.get("start")
+    return located.get("sourcepath") or "", int(start) if start and start.isdigit() else None
+
+
+def _bug_message(instance: Any) -> str:
+    """The human message, falling back to the bug type, then its category."""
+    short = instance.find("ShortMessage")
+    message = (short.text or "").strip() if short is not None else ""
+    return message or instance.get("type") or instance.get("category") or ""

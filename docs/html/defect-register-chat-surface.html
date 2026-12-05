@@ -7938,6 +7938,7 @@ that contract.</p>
 tests/test_ci_security_floor_installs_isolated.py. It records
 Covers existing behaviour: because today's workflow already has the exact
 condition and both steps share it.</p>
+<p><em>Falsifier proof: not applicable — the workflow was already right and only its test was weak; the test carries its own mutation, which fails on every run.</em></p>
 <p><em>Mutation:</em> a temporary copy reversed the condition to
 startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main';
 the closing assertion failed on the exact main-only condition.</p>
@@ -7951,6 +7952,7 @@ existed. The install-floor contract also requires the exact project extra set
 in tests/test_ci_security_floor_installs_isolated.py. It records
 Covers existing behaviour: because today's workflow already has the required
 order and exact extra set.</p>
+<p><em>Falsifier proof: not applicable — the workflow was already right and only its test was weak; the test carries its own mutation, which fails on every run.</em></p>
 <p><em>Mutation:</em> a temporary copy swapped the scanner-venv and Security audit
 steps; the closing assertion failed on the required order.</p>
 <h3 id="d243-closed-numbered-list-items-rendered-as-plain-text-in-four-documents-low">D243 — Closed: numbered list items rendered as plain text in four documents (Low)</h3>

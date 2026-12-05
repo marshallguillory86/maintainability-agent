@@ -65,27 +65,41 @@ def _package_of(rel: str) -> list[str]:
     return parts[1:] if parts[:1] == ["src"] else parts
 
 
+def _from_base(rel: str, node: ast.ImportFrom) -> str:
+    """The module a ``from ... import`` reads from, a relative one resolved."""
+    if not node.level:
+        return node.module or ""
+    package = _package_of(rel)
+    package = package[: len(package) - (node.level - 1)]
+    return ".".join([*package, *(node.module.split(".") if node.module else [])])
+
+
+def _names_of(rel: str, node: ast.AST) -> set[str]:
+    """Dotted names one import statement can reach."""
+    if isinstance(node, ast.Import):
+        return {alias.name for alias in node.names}
+    if not isinstance(node, ast.ImportFrom):
+        return set()
+    base = _from_base(rel, node)
+    names = {f"{base}.{alias.name}" if base else alias.name for alias in node.names}
+    return names | {base} if base else names
+
+
+def _with_parents(names: set[str]) -> set[str]:
+    """Importing a.b.c runs a and a.b first."""
+    return {
+        ".".join(name.split(".")[:i])
+        for name in names
+        for i in range(1, name.count(".") + 2)
+    }
+
+
 def _imported(rel: str, tree: ast.AST) -> set[str]:
     """Dotted names one file imports, relative imports resolved."""
     found: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            found.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            if node.level:
-                package = _package_of(rel)
-                package = package[: len(package) - (node.level - 1)] if node.level > 1 else package
-                base = ".".join([*package, *(node.module.split(".") if node.module else [])])
-            else:
-                base = node.module or ""
-            if base:
-                found.add(base)
-            found.update(f"{base}.{alias.name}" if base else alias.name for alias in node.names)
-    expanded = set(found)
-    for name in found:  # importing a.b.c runs a and a.b first
-        pieces = name.split(".")
-        expanded.update(".".join(pieces[:i]) for i in range(1, len(pieces)))
-    return expanded
+        found |= _names_of(rel, node)
+    return _with_parents(found)
 
 
 def _python_files(root: Path) -> list[str]:
@@ -97,22 +111,31 @@ def _python_files(root: Path) -> list[str]:
     )
 
 
-def _importers(root: Path, files: list[str]) -> dict[str, set[str]]:
-    """File -> the files that import it."""
+def _owners(files: list[str]) -> dict[str, set[str]]:
+    """Module name -> the files an import of that name can reach."""
     owner: dict[str, set[str]] = {}
     for rel in files:
         for name in _module_names(rel):
             owner.setdefault(name, set()).add(rel)
+    return owner
+
+
+def _imports_of(root: Path, rel: str) -> set[str]:
+    """What one file imports; nothing when it cannot be parsed."""
+    try:
+        return _imported(rel, ast.parse((root / rel).read_text(encoding="utf-8")))
+    except (SyntaxError, UnicodeDecodeError, ValueError):
+        return set()
+
+
+def _importers(root: Path, files: list[str]) -> dict[str, set[str]]:
+    """File -> the files that import it."""
+    owner = _owners(files)
     importers: dict[str, set[str]] = {rel: set() for rel in files}
     for rel in files:
-        try:
-            tree = ast.parse((root / rel).read_text(encoding="utf-8"))
-        except (SyntaxError, UnicodeDecodeError, ValueError):
-            continue
-        for name in _imported(rel, tree):
-            for target in owner.get(name, ()):
-                if target != rel:
-                    importers[target].add(rel)
+        targets = set().union(*(owner.get(name, set()) for name in _imports_of(root, rel)))
+        for target in targets - {rel}:
+            importers[target].add(rel)
     return importers
 
 
@@ -155,36 +178,49 @@ def _mentions(text: str, rel: str) -> bool:
     return any(token in text for token in tokens)
 
 
+def _readers_of_data(changed: list[str], texts: dict[str, str]) -> set[str]:
+    """Code files that name a changed data file in a string they use."""
+    data = [rel for rel in changed if not rel.endswith(".py")]
+    if not data:
+        return set()
+    code = {f: _code_strings(text) for f, text in texts.items() if not _is_test(f)}
+    return {f for f, strings in code.items() if any(_bare(strings, rel) for rel in data)}
+
+
+def _close_over(reached: set[str], importers: dict[str, set[str]]) -> set[str]:
+    """Every file that imports a reached file, directly or through others."""
+    closed = set(reached)
+    queue = deque(reached)
+    while queue:
+        fresh = importers.get(queue.popleft(), set()) - closed
+        closed |= fresh
+        queue.extend(fresh)
+    return closed
+
+
+def _tests_naming(tests: list[str], texts: dict[str, str], changed: list[str]) -> set[str]:
+    """Tests whose source names a changed file."""
+    return {test for test in tests if any(_mentions(texts[test], rel) for rel in changed)}
+
+
+def _reached_tests(changed: list[str], root: Path, files: list[str]) -> set[str]:
+    """Tests a changed file reaches through imports, data reads or a name."""
+    texts = {rel: (root / rel).read_text(encoding="utf-8", errors="replace") for rel in files}
+    seeds = {rel for rel in changed if rel in texts} | _readers_of_data(changed, texts)
+    reached = _close_over(seeds, _importers(root, files))
+    tests = [rel for rel in files if _is_test(rel)]
+    return {rel for rel in reached if _is_test(rel)} | _tests_naming(tests, texts, changed)
+
+
 def select(changed: list[str], root: Path) -> list[str]:
     """The sorted repository-relative test paths the changed files can reach."""
     changed = [path.replace("\\", "/") for path in changed if path]
     if not changed:
         return []
     files = _python_files(root)
-    tests = [rel for rel in files if _is_test(rel)]
     if any(_is_pipeline(rel) for rel in changed):
-        return tests
-    texts = {rel: (root / rel).read_text(encoding="utf-8", errors="replace") for rel in files}
-
-    reached = {rel for rel in changed if rel in texts}
-    data = [rel for rel in changed if not rel.endswith(".py")]
-    if data:  # data a module reads reaches that module
-        code = {f: _code_strings(texts[f]) for f in files if not _is_test(f)}
-        reached.update(f for f, strings in code.items() if any(_bare(strings, rel) for rel in data))
-    importers = _importers(root, files)
-    queue = deque(reached)
-    while queue:
-        for importer in importers.get(queue.popleft(), ()):
-            if importer not in reached:
-                reached.add(importer)
-                queue.append(importer)
-
-    selected = {rel for rel in reached if _is_test(rel)}
-    selected.update(
-        test for test in tests
-        if any(_mentions(texts[test], rel) for rel in changed)
-    )
-    return sorted(selected)
+        return [rel for rel in files if _is_test(rel)]
+    return sorted(_reached_tests(changed, root, files))
 
 
 def _changed_since(base: str, root: Path) -> list[str]:

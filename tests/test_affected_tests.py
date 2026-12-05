@@ -183,3 +183,52 @@ def test_cli_prints_selected_paths_one_per_line_for_git_diff(tmp_path: Path) -> 
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == ["tests/test_mod.py"]
+
+
+def test_changed_since_includes_committed_change_when_worktree_matches_fork(
+    tmp_path: Path,
+) -> None:
+    """The selector must see committed changes, not only the worktree diff."""
+    root = _repo(tmp_path, {"src/pkg/mod.py": "VALUE = 1\n"})
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=root, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=root, check=True)
+    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-qm", "base"], cwd=root, check=True)
+    subprocess.run(["git", "branch", "fork"], cwd=root, check=True)
+    (root / "src/pkg/mod.py").write_text("VALUE = 2\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-qm", "change"], cwd=root, check=True)
+    (root / "src/pkg/mod.py").write_text("VALUE = 1\n", encoding="utf-8")
+
+    module = _affected_tests()
+    assert module._changed_since("fork", root) == ["src/pkg/mod.py"]
+
+
+def test_module_imported_by_nested_conftest_selects_tests_below_that_conftest(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "src/pkg/mod.py": "VALUE = 1\n",
+        "tests/sub/conftest.py": "from pkg import mod\n",
+        "tests/sub/test_one.py": "def test_one(): pass\n",
+        "tests/sub/test_two.py": "def test_two(): pass\n",
+        "tests/test_other.py": "def test_other(): pass\n",
+    }
+    assert _select(tmp_path, files, ["src/pkg/mod.py"]) == [
+        "tests/sub/test_one.py",
+        "tests/sub/test_two.py",
+    ]
+
+
+def test_changed_document_selects_tests_that_list_the_docs_directory(tmp_path: Path) -> None:
+    files = {
+        "docs/changed.md": "# Changed\n",
+        "tests/test_rendered_docs.py": 'for path in (root / "docs").glob("*.md"):\n    pass\n',
+        "tests/test_docs_links.py": 'for path in root.glob("docs/*.md"):\n    pass\n',
+        "tests/test_other.py": "def test_other(): pass\n",
+    }
+    assert _select(tmp_path, files, ["docs/changed.md"]) == [
+        "tests/test_docs_links.py",
+        "tests/test_rendered_docs.py",
+    ]

@@ -116,3 +116,53 @@ def test_account_switch_report_is_deterministic(tmp_path: Path) -> None:
     second = _block(_report(_fixture(tmp_path / "two", "fires")))
 
     assert first == second
+
+
+def test_fires_when_store_read_and_upload_are_in_different_client_files(tmp_path: Path) -> None:
+    root = tmp_path / "split_sync"
+    for relative, text in {
+        "web/src/session.js": "export function signIn(a) {}\nexport function signOut() {}\n",
+        "web/src/store.js": "export const notes = localStorage.getItem('notes');\n",
+        "web/src/sync.js": "export function sync() { return fetch('/sync', { method: 'POST' }); }\n",
+    }.items():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    findings = _block(_report(root))["findings"]
+    assert len(findings) == 1
+    assert findings[0]["paths"] == ["web/src/store.js", "web/src/sync.js"]
+
+
+def test_relative_store_import_in_client_test_touches_device_store(tmp_path: Path) -> None:
+    root = tmp_path / "relative_store_import"
+    files = {
+        "web/src/session.js": "export function signIn(a) {}\nexport function signOut() {}\n",
+        "web/src/store.js": "export const notes = localStorage;\n",
+        "web/src/sync.js": "export function sync() { return fetch('/sync', { method: 'POST', body: notes.getAll() }); }\n",
+        "web/src/store.test.js": (
+            "import { notes } from './store.js';\n"
+            "test('switches accounts', () => {\n"
+            "  const accountA = 'A'; const accountB = 'B';\n"
+            "  signOut(); expect(notes).toBeDefined();\n"
+            "});\n"
+        ),
+    }
+    for relative, text in files.items():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    assert _block(_report(root))["findings"] == []
+
+
+def test_author_is_not_classified_as_a_credential_store(tmp_path: Path) -> None:
+    root = _fixture(tmp_path, "fires")
+    (root / "web/src/store.js").write_text(
+        'export function save(author) { localStorage.setItem("author", author); }\n',
+        encoding="utf-8",
+    )
+
+    findings = _block(_report(root))["findings"]
+    assert len(findings) == 1
+    assert findings[0]["severity"] == "high"

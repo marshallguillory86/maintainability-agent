@@ -1,6 +1,6 @@
 # Defect found in the field, 2026-11-24: no test ever switches accounts on one device
 
-Version 0.1.1 · 2026-11-24 · Filed from a real incident in a private application (web and iOS), at its
+Version 0.1.2 · 2026-11-24 · Filed from a real incident in a private application (web and iOS), at its
 product owner's order: *"leave a note … on how to detect this … so it can never happen again."*
 Registered as D239 under Decision 22 and built test first. The
 security side is filed in secure-code-agent as `docs/defects-from-a-field-audit-2026-11-24.md`,
@@ -40,9 +40,10 @@ evidence of an untested behaviour with privacy consequences. It should not be sc
    - signs out or changes identity;
    - asserts what a second identity sees or sends.
 
-   Signals: two distinct account or user fixtures in one client-side test file (`accountA`/`accountB`,
-   `userA`/`userB`, `alice`/`bob`), plus a call to sign-out or identity-change. Server-only tests that
-   hit the API with two bearer tokens do **not** count, because they never touch the device store.
+    Signals: two distinct account or user fixtures in one client-side test file (`accountA`/`accountB`,
+    `userA`/`userB`, `alice`/`bob`), plus a call to sign-out or identity-change. Server-only tests that
+    hit the API with two bearer tokens do **not** count, because they never touch the device store.
+
 3. **If none is found,** emit a test-effectiveness finding: **"No test switches accounts on one
    client: user data held on the device is untested across sign-out"**. Point at the store and sync
    files. Severity high when the stores hold user content.

@@ -559,6 +559,11 @@ stands, read the <a href="readme.html">README</a>; if you want what is coming, t
 <h2 id="unreleased">Unreleased</h2>
 <ul>
 <li>
+<p><strong>The pre-push gate runs affected tests only.</strong> The Mac gate now verifies
+  the tests a change reaches, selected by <code>tools/affected_tests.py</code> and its
+  data file; the full suite and 92% coverage floor run in the scheduled run.</p>
+</li>
+<li>
 <p><strong>Complete findings survive display caps (D240).</strong> Reports keep the readable
   display lists at their existing lengths and put rows beyond a cap under the
   optional top-level <code>beyond_display_cap</code> key, so SARIF, baselines, recurrence
@@ -2831,8 +2836,8 @@ declarations — 45%</strong>. It is now 968 of 1000.</p>
 <li><strong>Python was scored against its own comments and strings</strong> (D112). The
   flagship language, and the one most of the calibration corpus is
   measured through, was the one language handed <em>raw</em> lines while every
-  other received a masked copy. A branchless four-line function scored
-  4. Masking now uses <code>tokenize</code>, CPython's own lexer, so the language
+  other received a masked copy. A branchless four-line function scored 4.
+  Masking now uses <code>tokenize</code>, CPython's own lexer, so the language
   decides what a string is rather than a pattern written from memory.</li>
 <li><strong>Python's boolean operators were never counted</strong> (D113). The pattern
   looked for <code>&amp;&amp;</code> and <code>||</code>, in a language that spells them <code>and</code> and
@@ -4054,8 +4059,8 @@ of, and claims fixed-form.</p>
 <h3 id="verification">Verification</h3>
 <p>Audited <strong>fortran-lang/stdlib</strong> — 640 Fortran files, 488 scanned. Ranges
 land exactly: <code>add_log_unit</code> is reported at lines 260-404, and the source
-has <code>subroutine add_log_unit</code> on 260 and <code>end subroutine add_log_unit</code> on
-404. Complexity agrees with lizard on 4 of 5 procedures in a real file;
+has <code>subroutine add_log_unit</code> on 260 and <code>end subroutine add_log_unit</code> on 404.
+Complexity agrees with lizard on 4 of 5 procedures in a real file;
 the fifth is ours at 16 against lizard's 10, and all 15 decisions are
 enumerable in the source — 13 <code>if</code>s, two <code>do</code>s and one <code>.or.</code> — so the
 difference is lizard under-counting single-line <code>if (…) return</code>.</p>

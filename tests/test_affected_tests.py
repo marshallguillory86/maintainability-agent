@@ -96,6 +96,18 @@ def test_changed_non_python_file_selects_tests_that_mention_its_repo_path(
     assert _select(tmp_path, files, ["config/schema.json"]) == ["tests/test_config.py"]
 
 
+def test_changed_non_python_file_reaches_only_code_string_references(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "src/pkg/a.py": '"""See docs/notes.md for details."""\n',
+        "src/pkg/b.py": 'PATH = "docs/notes.md"\n',
+        "tests/test_a.py": "from pkg import a\n",
+        "tests/test_b.py": "from pkg import b\n",
+    }
+    assert _select(tmp_path, files, ["docs/notes.md"]) == ["tests/test_b.py"]
+
+
 def test_changed_tool_selects_importers_and_path_mentions(tmp_path: Path) -> None:
     files = {
         "tools/x.py": "VALUE = 1\n",

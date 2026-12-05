@@ -205,8 +205,8 @@ and `test_mcp_baseline_defaults_inside_root_and_rejects_escape` in
 
 Every result keeps the run metadata, while `format` selects one report
 presentation: JSON returns the report dictionary; chat and Markdown return
-Markdown; HTML returns HTML plus the Markdown chat fallback required by ADR
-011. The bounded remediation prompt is included by default and can be omitted
+Markdown; HTML returns HTML plus the Markdown chat fallback required by ADR 011.
+The bounded remediation prompt is included by default and can be omitted
 with `include_prompt=false`; omitted advice is recorded as no targets. The
 report resource reads stored history without appending and renders the same
 document as the CLI over that series.
@@ -3632,8 +3632,8 @@ render on GitHub with two that render nowhere, which is worse for the
 reader actually looking — exactly what happened when the workflow
 image was first added with an absolute URL and showed as broken.
 
-Closed as the first change after 2.9.0 merged, once both URLs returned
-200. Both are now absolute.
+Closed as the first change after 2.9.0 merged, once both URLs returned 200.
+Both are now absolute.
 
 *Closing test:* `tests/test_readme_claims.py`:
 `test_no_readme_image_is_repository_relative`. It asserts the property —
@@ -8817,8 +8817,8 @@ case-sensitive, the three that use a mixed-case name failed.
 Reported from the field on 2026-10-12, auditing a C# repository with 4.3:
 the analyzers' output for C# was not used. Reproduced on that repository.
 jscpd ran and reported 439 duplicate blocks in its `.cs` files; the report
-listed them, and the duplication grade came from the built-in detector's
-196. That is the design — only `declarations` takes its score from the
+listed them, and the duplication grade came from the built-in detector's 196.
+That is the design — only `declarations` takes its score from the
 analyzer tier (`_criteria_scope.ANALYZER_DIMENSIONS`), recorded in
 `docs/decisions.md` — and nothing on the page said so, which P8 forbids.
 
@@ -8980,8 +8980,8 @@ tool was wrong. The pre-commit mode already refused the same failure by name
 with exit 2.
 
 The workflow now audits the push's own range, `before...HEAD`, and a manual
-run the last commit. A range git cannot resolve is refused by name with exit
-2. *The class:* a job reading `base_ref` on an event where it is empty. Every
+run the last commit. A range git cannot resolve is refused by name with exit 2.
+*The class:* a job reading `base_ref` on an event where it is empty. Every
 workflow job that reads it must run only on pull requests or be guarded to
 them, read from the workflow files.
 
@@ -9164,7 +9164,65 @@ summary to a golden taken before the fix; and
 *Mutation:* with the consumers reading the display lists, the SARIF/baseline
 tests fail 50 vs 60.
 
+### D241 — Closed: the security floor condition was checked by substring (Medium)
+
+Found on 2026-12-04 while reviewing the audit job's main-only install
+boundary. tests/test_ci_security_floor_installs_isolated.py checked that the
+step's if: mentioned both main and tags, so reversing the expression's
+operands still passed. The workflow's exact condition is a contract shared by
+the scanner-venv and install-floor steps; a substring check does not protect
+that contract.
+
+*Closing test:* test_main_only_condition_is_exact_and_shared in
+tests/test_ci_security_floor_installs_isolated.py. It records
+Covers existing behaviour: because today's workflow already has the exact
+condition and both steps share it.
+
+*Mutation:* a temporary copy reversed the condition to
+startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main';
+the closing assertion failed on the exact main-only condition.
+
+### D242 — Closed: the scanner venv was not ordered before the security audit (Medium)
+
+Found on 2026-12-04 while reviewing the audit job's installation boundary.
+Nothing in the tests required the scanner-venv step to precede Security audit,
+so swapping those steps could run the audit before its pinned executables
+existed. The install-floor contract also requires the exact project extra set
+{dev}, not merely a subset of declared extras.
+
+*Closing test:* test_scanner_venv_precedes_security_audit_and_floor_uses_dev_only
+in tests/test_ci_security_floor_installs_isolated.py. It records
+Covers existing behaviour: because today's workflow already has the required
+order and exact extra set.
+
+*Mutation:* a temporary copy swapped the scanner-venv and Security audit
+steps; the closing assertion failed on the required order.
+
+### D243 — Closed: numbered list items rendered as plain text in four documents (Low)
+
+Found on 2026-12-04 by reading the committed page
+docs/html/defects-from-a-field-audit-2026-11-24.html: items 1 and 2 were in an
+ol, while items 3 and 4 were plain lines folded into item 2's paragraph. The
+renderer ends a list, or continues a paragraph lazily, when a numbered line
+follows text without a blank line before it, so the line keeps its number as
+text. The same class held in docs/audit-v091-v170.md (a list straight after a
+paragraph) and in six prose lines in CHANGELOG.md and this register that
+wrapped onto a number ("exit" / "2."). The lists now open after a blank line;
+the prose is rewrapped so no line starts with a number.
+
+*Closing tests:* test_field_audit_detection_items_render_as_one_ordered_list
+and test_no_rendered_page_leaves_a_numbered_item_outside_its_list in
+tests/test_rendered_docs.py. The first requires each of the four steps to open
+its own li in the page's one ol; the second fails on any rendered line outside
+a code block that begins with a number and a full stop.
+
+*Mutation:* on the tree before the fix, the first test fails with "'If none is
+found,' rendered outside the ordered list" and the second lists ten orphaned
+lines across the four documents.
+
 ## Disposition
+
+D241, D242 and D243 closed on 2026-12-04: an audit of a merged CI change found the security floor's main-only condition checked by substring and its install order unchecked, now pinned exactly with in-test mutations; and numbered items rendered as plain text in four documents, fixed at the source and guarded across every rendered page.
 
 D240 closed on 2026-12-04: capped report lists hid later findings from SARIF,
 baselines, `--fail-on-new` and scan history while displays gave no indication

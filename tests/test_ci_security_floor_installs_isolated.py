@@ -18,10 +18,13 @@ import re
 import tomllib
 from pathlib import Path
 
+import _workflow_text
+import pytest
 from _workflow_text import job_bodies
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = "quality-gates.yml"
+MAIN_ONLY = "github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')"
 
 
 def _audit_body() -> str:
@@ -50,8 +53,89 @@ def _defined_optional_dependencies() -> set[str]:
     return set(project["project"]["optional-dependencies"])
 
 
+def _step_named(body: str, name: str) -> str:
+    return next(step for step in _step_blocks(body) if step.startswith(f"      - name: {name}"))
+
+
+def _if_condition(step: str) -> str:
+    match = re.search(r"^\s+if:\s*(.+)$", step, re.MULTILINE)
+    assert match, "the step needs an if condition"
+    return match.group(1)
+
+
+def _assert_main_only_contract(body: str) -> None:
+    floor = _step_named(body, "Install the security scanner floor (main only)")
+    scanner = _step_named(body, "Install semgrep and checkov in their own venv (main only)")
+    assert _if_condition(floor) == MAIN_ONLY, "the install-floor condition is not the exact main-only condition"
+    assert _if_condition(scanner) == MAIN_ONLY, "the scanner-venv condition is not the exact main-only condition"
+    assert _if_condition(floor) == _if_condition(scanner), "main-only steps do not share one condition"
+
+
+def _assert_scanner_order_and_extras(body: str) -> None:
+    steps = _step_blocks(body)
+    scanner_name = "Install semgrep and checkov in their own venv (main only)"
+    security_name = "Security audit"
+    assert next(i for i, step in enumerate(steps) if step.startswith(f"      - name: {scanner_name}")) < next(
+        i for i, step in enumerate(steps) if step.startswith(f"      - name: {security_name}")
+    ), "the scanner venv must be installed before Security audit"
+
+    floor = _step_named(body, "Install the security scanner floor (main only)")
+    match = re.search(r"^\s+extras:\s*[\"']?([^\"']+?)[\"']?\s*$", floor, re.MULTILINE)
+    assert match, "the install-floor action must pass an extras input"
+    assert {item.strip() for item in match.group(1).split(",") if item.strip()} == {"dev"}
+
+
+def _audit_body_from_temporary_copy(tmp_path: Path, text: str) -> str:
+    copied = tmp_path / WORKFLOW
+    copied.write_text(text, encoding="utf-8")
+    original = _workflow_text.WORKFLOWS
+    _workflow_text.WORKFLOWS = tmp_path
+    try:
+        return job_bodies(WORKFLOW)["audit"]
+    finally:
+        _workflow_text.WORKFLOWS = original
+
+
+def test_main_only_condition_is_exact_and_shared(tmp_path: Path) -> None:
+    """Covers existing behaviour: today's workflow already has this contract."""
+    body = _audit_body()
+    _assert_main_only_contract(body)
+
+    reversed_condition = "startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'"
+    mutated = (ROOT / ".github" / "workflows" / WORKFLOW).read_text(encoding="utf-8").replace(
+        MAIN_ONLY, reversed_condition
+    )
+    with pytest.raises(AssertionError, match="exact main-only condition"):
+        _assert_main_only_contract(_audit_body_from_temporary_copy(tmp_path, mutated))
+
+
+def test_scanner_venv_precedes_security_audit_and_floor_uses_dev_only(tmp_path: Path) -> None:
+    """Covers existing behaviour: today's workflow already has this contract."""
+    body = _audit_body()
+    _assert_scanner_order_and_extras(body)
+
+    workflow = (ROOT / ".github" / "workflows" / WORKFLOW).read_text(encoding="utf-8")
+    scanner = "      - name: Install semgrep and checkov in their own venv (main only)"
+    security = "      - name: Security audit"
+    scanner_start, security_start = workflow.index(scanner), workflow.index(security)
+    assert scanner_start < security_start
+    scanner_end = workflow.index("\n      - name:", scanner_start + len(scanner))
+    security_end = workflow.index("\n      - name:", security_start + len(security))
+    scanner_block = workflow[scanner_start:scanner_end]
+    security_block = workflow[security_start:security_end]
+    swapped = (
+        workflow[:scanner_start]
+        + security_block
+        + workflow[scanner_end:security_start]
+        + scanner_block
+        + workflow[security_end:]
+    )
+    with pytest.raises(AssertionError, match="scanner venv must be installed before"):
+        _assert_scanner_order_and_extras(_audit_body_from_temporary_copy(tmp_path, swapped))
+
+
 def test_install_floor_passes_only_project_defined_extras() -> None:
-    """The floor action must not fall back to its unknown extra names."""
+    """The floor action must install exactly the project's development extra."""
     floor = next(
         (
             step
@@ -69,11 +153,7 @@ def test_install_floor_passes_only_project_defined_extras() -> None:
         "action defaults to dev,python-scanners"
     )
     extras = {item.strip() for item in match.group(1).split(",") if item.strip()}
-    assert extras <= _defined_optional_dependencies(), (
-        f"install-floor names undefined project extras: "
-        f"{sorted(extras - _defined_optional_dependencies())}; defined extras: "
-        f"{sorted(_defined_optional_dependencies())}"
-    )
+    assert extras == {"dev"}
 
 
 def test_security_scanners_are_pinned_in_a_gated_private_venv() -> None:
@@ -128,5 +208,4 @@ def test_security_scanners_are_pinned_in_a_gated_private_venv() -> None:
 
     if_line = re.search(r"^\s+if:\s*(.+)$", scanner_step, re.MULTILINE)
     assert if_line, "the isolated scanner step needs an if condition"
-    assert "refs/heads/main" in if_line.group(1)
-    assert "refs/tags/" in if_line.group(1)
+    assert if_line.group(1) == MAIN_ONLY

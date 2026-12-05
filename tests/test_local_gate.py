@@ -2,9 +2,10 @@
 """The enforced local gate that is the macOS evidence.
 
 `verify-macos` was removed from CI so each test runs once, on Linux. The
-claim that macOS works now rests on a git pre-push hook that runs the
-full suite on the maintainer's Mac. These tests pin the gate script, the
-installer, and the contributor docs that point at them.
+claim that macOS works now rests on a git pre-push hook that runs the tests a
+change reaches on the maintainer's Mac. The full suite and coverage floor run
+in the scheduled run. These tests pin the gate script, the installer, and the
+contributor docs that point at them.
 """
 
 from __future__ import annotations

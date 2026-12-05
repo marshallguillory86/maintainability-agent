@@ -210,7 +210,7 @@ def test_the_symlink_fixtures_are_still_unguarded() -> None:
     )
 
 
-def test_the_macos_runner_runs_the_affected_tests() -> None:
+def test_the_macos_runner_actually_runs_the_suite() -> None:
     """D81: a `runs-on` line is not a demonstration.
 
     `test_ci_runs_only_platforms_the_package_claims` requires a runner

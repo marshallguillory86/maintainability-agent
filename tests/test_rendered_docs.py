@@ -131,3 +131,38 @@ def test_the_committed_copy_is_current(tmp_path) -> None:
     assert not stale and not orphaned, (
         f"docs/html is out of date — run `python3 tools/render_docs.py`. "
         f"stale: {stale[:10]} orphaned: {orphaned[:10]}")
+
+
+def test_field_audit_detection_items_render_as_one_ordered_list(tmp_path) -> None:
+    """D243: the four numbered detection items must remain one ordered list."""
+    output = tmp_path / "html"
+    render_docs.render(ROOT, output)
+    page = (output / "defects-from-a-field-audit-2026-11-24.html").read_text(encoding="utf-8")
+
+    ordered_lists = re.findall(r"<ol>(.*?)</ol>", page, re.DOTALL)
+    assert len(ordered_lists) == 1, "the field-audit page must contain one ordered list"
+    for heading in ("Preconditions.", "Search the test tree", "If none is found,",
+                    "Remediation prompt, bounded."):
+        # Inside the list is not enough: a lazily continued line sits inside
+        # the previous item's paragraph. Each step must open its own item.
+        opens_an_item = rf"<li>\s*(?:<p>)?<strong>{re.escape(heading)}"
+        assert re.search(opens_an_item, ordered_lists[0]), (
+            f"{heading!r} does not open its own list item")
+
+
+def test_no_rendered_page_leaves_a_numbered_item_outside_its_list(tmp_path) -> None:
+    """D243, the class: a list item whose continuation is indented less than
+    the renderer needs ends the list, and the items after it fold into that
+    paragraph as plain lines that begin with their number. Outside code
+    blocks, a rendered line opening with a list number is that orphan:
+    markdown would have made it a list item had the list survived."""
+    output = tmp_path / "html"
+    render_docs.render(ROOT, output)
+    orphan = re.compile(r"^\s*(?:<p>)?\d+\.\s.{0,40}", re.MULTILINE)
+    orphans = [
+        f"{page.name}: {match.group(0).strip()!r}"
+        for page in sorted(output.rglob("*.html"))
+        for match in orphan.finditer(
+            re.sub(r"<pre>.*?</pre>", "", page.read_text(encoding="utf-8"), flags=re.DOTALL))
+    ]
+    assert not orphans, f"numbered items rendered outside their list: {orphans}"

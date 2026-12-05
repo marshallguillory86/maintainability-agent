@@ -13,7 +13,7 @@
 </ul>
 </div>
 </aside>
-<main><div class="meta">Reference</div><h1>Defect found in the field, 2026-11-24: no test ever switches accounts on one device</h1><p>Version 0.1.1 · 2026-11-24 · Filed from a real incident in a private application (web and iOS), at its
+<main><div class="meta">Reference</div><h1>Defect found in the field, 2026-11-24: no test ever switches accounts on one device</h1><p>Version 0.1.2 · 2026-11-24 · Filed from a real incident in a private application (web and iOS), at its
 product owner's order: <em>"leave a note … on how to detect this … so it can never happen again."</em>
 Registered as D239 under Decision 22 and built test first. The
 security side is filed in secure-code-agent as <code>docs/defects-from-a-field-audit-2026-11-24.md</code>,
@@ -41,21 +41,25 @@ evidence of an untested behaviour with privacy consequences. It should not be sc
    - Accounts: the sign-in and sign-out handlers.
    - Client storage: as in the secure-code-agent detector's step 1.
    - Upload of local records: a POST or PUT whose body comes from a local-store read.</li>
-<li><strong>Search the test tree</strong> for a test that does all four of these:
+<li>
+<p><strong>Search the test tree</strong> for a test that does all four of these:
    - signs in as one identity;
    - writes or holds user data;
    - signs out or changes identity;
-   - asserts what a second identity sees or sends.</li>
-</ol>
+   - asserts what a second identity sees or sends.</p>
 <p>Signals: two distinct account or user fixtures in one client-side test file (<code>accountA</code>/<code>accountB</code>,
-   <code>userA</code>/<code>userB</code>, <code>alice</code>/<code>bob</code>), plus a call to sign-out or identity-change. Server-only tests that
-   hit the API with two bearer tokens do <strong>not</strong> count, because they never touch the device store.
-3. <strong>If none is found,</strong> emit a test-effectiveness finding: <strong>"No test switches accounts on one
+<code>userA</code>/<code>userB</code>, <code>alice</code>/<code>bob</code>), plus a call to sign-out or identity-change. Server-only tests that
+hit the API with two bearer tokens do <strong>not</strong> count, because they never touch the device store.</p>
+</li>
+<li>
+<p><strong>If none is found,</strong> emit a test-effectiveness finding: <strong>"No test switches accounts on one
    client: user data held on the device is untested across sign-out"</strong>. Point at the store and sync
-   files. Severity high when the stores hold user content.
-4. <strong>Remediation prompt, bounded.</strong> "Add a two-account device test: A signs in and writes, A signs
+   files. Severity high when the stores hold user content.</p>
+</li>
+<li><strong>Remediation prompt, bounded.</strong> "Add a two-account device test: A signs in and writes, A signs
    out, B signs in. Assert that B's views show nothing of A's and that B's sync sends nothing of A's.
-   Add a variant with an unsynced edit by A, and one with data written while signed out."</p>
+   Add a variant with an unsynced edit by A, and one with data written while signed out."</li>
+</ol>
 <h2 id="fixtures-write-these-first">Fixtures (write these first)</h2>
 <ul>
 <li><strong>A repo that must fire.</strong> A server test with two tokens, client stores, and a sync, but no

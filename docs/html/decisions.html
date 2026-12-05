@@ -26,6 +26,7 @@
 <li><a href="#decision-21-release-on-a-merged-version-bump">Decision 21: Release on a merged version bump</a></li>
 <li><a href="#decision-22-report-when-no-test-switches-accounts-on-one-client">Decision 22: Report when no test switches accounts on one client</a></li>
 <li><a href="#decision-23-a-new-feature-must-materially-improve-the-tool">Decision 23: A new feature must materially improve the tool</a></li>
+<li><a href="#decision-24-the-macos-gate-follows-the-tests-a-change-reaches">Decision 24: The macOS gate follows the tests a change reaches</a></li>
 </ul>
 </li>
 <li><a href="#statuses">Statuses</a></li>
@@ -564,6 +565,17 @@ delegate.</p>
 <p>On the same day, he said: "not interested in new languages added at this time,
 unless you have a compelling case". No new language support is added for now;
 adding one requires a compelling case put to the product owner first.</p>
+<h3 id="decision-24-the-macos-gate-follows-the-tests-a-change-reaches">Decision 24: The macOS gate follows the tests a change reaches</h3>
+<ul>
+<li>Recorded: 2026-12-04</li>
+<li>Status: <strong>Accepted, chosen by the maintainer 2026-12-04.</strong> This amends the 2026-10-15 macOS-gate decision.</li>
+</ul>
+<p>The pre-push gate still supplies the macOS verification at each push, but it
+now runs only the tests a change reaches. <code>tools/affected_tests.py</code> selects
+those tests from <code>tools/affected_tests.json</code>; the full suite and the 92%
+coverage floor run in the scheduled run. The purpose of the amendment is to
+keep push feedback proportional to the change while leaving complete
+regression and coverage enforcement in the scheduled run.</p>
 <h2 id="statuses">Statuses</h2>
 <ul>
 <li><strong>Proposed</strong> — written up with options; not yet decided. May be edited freely.</li>

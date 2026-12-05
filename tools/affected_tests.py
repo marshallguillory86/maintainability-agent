@@ -116,6 +116,37 @@ def _importers(root: Path, files: list[str]) -> dict[str, set[str]]:
     return importers
 
 
+def _code_strings(text: str) -> str:
+    """The string literals a module's code uses: docstrings and comments excluded.
+
+    A module reaches a data file by naming it in code. A docstring that points
+    a reader at ``docs/decisions.md`` reads nothing, and counting it once
+    pulled 189 tests behind a one-line decision record. An unparseable file
+    keeps its whole text, so selection still errs toward more tests.
+    """
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return text
+    docstrings = {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.body and isinstance(node.body[0], ast.Expr)
+        and isinstance(node.body[0].value, ast.Constant)
+    }
+    return "\n".join(
+        node.value for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        and id(node) not in docstrings
+    )
+
+
+def _bare(strings: str, rel: str) -> bool:
+    """A code string holds the file's path, or is exactly its file name."""
+    return rel in strings or Path(rel).name in strings.splitlines()
+
+
 def _mentions(text: str, rel: str) -> bool:
     name = Path(rel).name
     tokens = {rel, f'"{name}"', f"'{name}'"}
@@ -136,9 +167,10 @@ def select(changed: list[str], root: Path) -> list[str]:
     texts = {rel: (root / rel).read_text(encoding="utf-8", errors="replace") for rel in files}
 
     reached = {rel for rel in changed if rel in texts}
-    for rel in changed:
-        if not rel.endswith(".py"):  # data a module reads reaches that module
-            reached.update(f for f in files if not _is_test(f) and _mentions(texts[f], rel))
+    data = [rel for rel in changed if not rel.endswith(".py")]
+    if data:  # data a module reads reaches that module
+        code = {f: _code_strings(texts[f]) for f in files if not _is_test(f)}
+        reached.update(f for f, strings in code.items() if any(_bare(strings, rel) for rel in data))
     importers = _importers(root, files)
     queue = deque(reached)
     while queue:

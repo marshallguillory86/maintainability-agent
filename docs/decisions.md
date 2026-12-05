@@ -490,6 +490,18 @@ delegate.
 On the same day, he said: "not interested in new languages added at this time,
 unless you have a compelling case". No new language support is added for now;
 adding one requires a compelling case put to the product owner first.
+
+### Decision 24: The macOS gate follows the tests a change reaches
+
+- Recorded: 2026-12-04
+- Status: **Accepted, chosen by the maintainer 2026-12-04.** This amends the 2026-10-15 macOS-gate decision.
+
+The pre-push gate still supplies the macOS verification at each push, but it
+now runs only the tests a change reaches. `tools/affected_tests.py` selects
+those tests from `tools/affected_tests.json`; the full suite and the 92%
+coverage floor run in the scheduled run. The purpose of the amendment is to
+keep push feedback proportional to the change while leaving complete
+regression and coverage enforcement in the scheduled run.
 ## Statuses
 
 - **Proposed** — written up with options; not yet decided. May be edited freely.

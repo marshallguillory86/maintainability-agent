@@ -37,7 +37,10 @@ _SWITCH = re.compile(r"[sS]witch[_-]?(?:[aA]ccount|[uU]ser)(?![a-z])")
 _STORE = re.compile(r"\b(?:indexedDB|localStorage|Dexie|UserDefaults|RoomDatabase)\b")
 _FRAMEWORK_STORE = ((re.compile(r"@Model\b"), "import SwiftData"),
                     (re.compile(r"@(?:Entity|Dao)\b"), "androidx.room"))
-_CREDENTIAL = re.compile(r"token|session|auth|credential|jwt|cookie|password", re.IGNORECASE)
+#: `auth` only as a word or a known compound: a bare substring read
+#: `localStorage.setItem("author", …)` as a credential store.
+_CREDENTIAL = re.compile(r"token|session|\bauth(?:entication|orization|state|header)?(?![a-z])"
+                         r"|credential|jwt|cookie|password", re.IGNORECASE)
 _UPLOAD = re.compile(r"""method\s*:\s*["'](?:POST|PUT)["']|httpMethod\s*=\s*"(?:POST|PUT)"|"""
                      r"""\b(?:axios|http|api|client|request)\.(?:post|put)\(""")
 _STORE_READ = re.compile(r"localStorage\.getItem\(|\.getAll\(|\.toArray\(|FetchDescriptor|"
@@ -64,7 +67,8 @@ class _Tree:
         self.sign_in = self.sign_out = False
         self.content_stores: list[str] = []
         self.credential_stores: list[str] = []
-        self.sync: list[str] = []
+        self.uploads: list[str] = []
+        self.reads_store = False
         self.tests: list[tuple[str, list[str]]] = []
         for path in sorted(files):
             rel = path.relative_to(root).as_posix()
@@ -82,8 +86,17 @@ class _Tree:
         if stored:
             content = any(not _CREDENTIAL.search(line) for line in stored)
             (self.content_stores if content else self.credential_stores).append(rel)
-        if _UPLOAD.search(text) and _STORE_READ.search(text):
-            self.sync.append(rel)
+        # The upload and the store read are recorded apart: a client keeps
+        # its store in one module and its sync in another as often as not,
+        # and requiring both in one file missed that shape entirely.
+        if _UPLOAD.search(text):
+            self.uploads.append(rel)
+        self.reads_store = self.reads_store or bool(_STORE_READ.search(text))
+
+    @property
+    def sync(self) -> list[str]:
+        """The files that upload, once anything on the client reads the device store."""
+        return self.uploads if self.reads_store else []
 
     def stores(self) -> list[str]:
         return self.content_stores or self.credential_stores
@@ -92,18 +105,26 @@ class _Tree:
         return self.sign_in and self.sign_out and bool(self.stores()) and bool(self.sync)
 
 
-def _module_names(paths: list[str]) -> list[str]:
-    """How a test names a store or sync file it imports: `src/store` for `web/src/store.js`."""
-    return ["/".join(Path(rel).with_suffix("").parts[-2:]) for rel in paths]
+def _module_names(paths: list[str]) -> list[re.Pattern[str]]:
+    """How a test names a store or sync file it imports.
+
+    `web/src/store.js` is `src/store` from elsewhere in the tree and
+    `./store.js` from beside it, so the file's stem ending a quoted import
+    path counts, with or without its extension.
+    """
+    return [re.compile(rf"""[/'"]{re.escape(Path(rel).stem)}(?:\.\w+)?['"]""") for rel in paths]
 
 
-def _switches_accounts(lines: list[str], modules: list[str]) -> bool:
+def _imports_a_module(lines: list[str], modules: list[re.Pattern[str]]) -> bool:
+    return any(module.search(line) for line in lines if _IMPORT.search(line) for module in modules)
+
+
+def _switches_accounts(lines: list[str], modules: list[re.Pattern[str]]) -> bool:
     """One client test: two identities, a sign-out, an assertion, and the device."""
     text = "\n".join(lines)
     two_identities = any(a.search(text) and b.search(text) for a, b in _IDENTITY_PAIRS)
     signs_out = bool(_SIGN_OUT.search(text) or _SWITCH.search(text))
-    touches_device = bool(_store_lines(lines)) or any(
-        module in line for line in lines if _IMPORT.search(line) for module in modules)
+    touches_device = bool(_store_lines(lines)) or _imports_a_module(lines, modules)
     return two_identities and signs_out and touches_device and bool(_ASSERTION.search(text))
 
 

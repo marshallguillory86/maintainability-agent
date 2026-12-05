@@ -543,9 +543,15 @@ def _flagged(row: dict[str, Any]) -> bool:
 
 def _capped(heading: str, items: list[str], report: dict[str, Any], key: str,
             cap: int, keep: Any = None) -> list[str]:
-    """A focus list, saying how many of the report's rows it looked at."""
+    """A focus list, saying how many of the report's rows it looked at.
+
+    An empty window is not an empty list: when every row the prompt looked
+    at passed but a row past the cap fails, the heading still prints with
+    "Showing 0 of N", or the failure would leave the prompt unannounced.
+    """
     section = bulleted_section(heading, items)
-    return [*section, *(showing_of(report, key, cap, _REST, keep) if section else [])]
+    hidden = showing_of(report, key, cap, _REST, keep)
+    return [*(section or ([heading] if hidden else [])), *hidden]
 
 def prompt_account_switch_section(report: dict[str, Any]) -> list[str]:
     """The untested client account switch, as evidence printed in every state.

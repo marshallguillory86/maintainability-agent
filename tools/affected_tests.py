@@ -198,18 +198,45 @@ def _close_over(reached: set[str], importers: dict[str, set[str]]) -> set[str]:
     return closed
 
 
+def _lists_directory(text: str, rel: str) -> bool:
+    """A test names the top directory a changed file lives in, as a string.
+
+    Tests that find documents by listing a folder (``root / "docs"``,
+    ``glob("docs/*.md")``) never name the file they read, so a changed
+    document reaches them only through its directory.
+    """
+    parts = Path(rel).parts
+    if len(parts) < 2:
+        return False
+    top = parts[0]
+    return any(token in text for token in (f'"{top}"', f"'{top}'", f'"{top}/', f"'{top}/"))
+
+
 def _tests_naming(tests: list[str], texts: dict[str, str], changed: list[str]) -> set[str]:
-    """Tests whose source names a changed file."""
-    return {test for test in tests if any(_mentions(texts[test], rel) for rel in changed)}
+    """Tests whose source names a changed file, or the folder a changed document sits in."""
+    data = [rel for rel in changed if not rel.endswith(".py")]
+    named = {test for test in tests if any(_mentions(texts[test], rel) for rel in changed)}
+    listing = {test for test in tests if any(_lists_directory(texts[test], rel) for rel in data)}
+    return named | listing
+
+
+def _under_reached_conftests(reached: set[str], tests: list[str]) -> set[str]:
+    """Every test below a conftest.py the change reaches: its fixtures run for all of them."""
+    folders = [Path(rel).parent for rel in reached if Path(rel).name == "conftest.py"]
+    return {test for test in tests if any(folder in Path(test).parents for folder in folders)}
 
 
 def _reached_tests(changed: list[str], root: Path, files: list[str]) -> set[str]:
-    """Tests a changed file reaches through imports, data reads or a name."""
+    """Tests a changed file reaches through imports, conftest fixtures, data reads or a name."""
     texts = {rel: (root / rel).read_text(encoding="utf-8", errors="replace") for rel in files}
     seeds = {rel for rel in changed if rel in texts} | _readers_of_data(changed, texts)
     reached = _close_over(seeds, _importers(root, files))
     tests = [rel for rel in files if _is_test(rel)]
-    return {rel for rel in reached if _is_test(rel)} | _tests_naming(tests, texts, changed)
+    return (
+        {rel for rel in reached if _is_test(rel)}
+        | _under_reached_conftests(reached, tests)
+        | _tests_naming(tests, texts, changed)
+    )
 
 
 def select(changed: list[str], root: Path) -> list[str]:
@@ -224,12 +251,19 @@ def select(changed: list[str], root: Path) -> list[str]:
 
 
 def _changed_since(base: str, root: Path) -> list[str]:
-    """Files changed since the branch left ``base``, uncommitted edits included."""
-    def git(*args: str) -> str:
+    """Files changed since the branch left ``base``: committed, and uncommitted.
+
+    The commits are what a push sends, so they count even when the working
+    tree has put a file back: a committed change undone only on disk must
+    still select its tests. Uncommitted edits count too, for a run by hand.
+    """
+    def git(*args: str) -> list[str]:
         return subprocess.run(
-            ["git", *args], cwd=root, capture_output=True, text=True, check=True).stdout
-    fork = git("merge-base", base, "HEAD").strip()
-    return git("diff", "--name-only", fork).splitlines()
+            ["git", *args], cwd=root, capture_output=True, text=True, check=True,
+        ).stdout.splitlines()
+    fork = git("merge-base", base, "HEAD")[0].strip()
+    committed = git("diff", "--name-only", fork, "HEAD")
+    return sorted(set(committed) | set(git("diff", "--name-only", fork)))
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -9364,7 +9364,7 @@ the project-name check fails test_another_projects_checkout_is_never_consulted.
 
 ## Disposition
 
-D249 closed on 2026-12-05: a checkout ahead of its tag reported the released version, so two scores labelled 5.1.3 came from different code; a checkout off its `v<version>` tag now reports `<version>+dev.<short sha>` on every surface and in scan history, and starts its own history series.
+**Every entry is closed.** D249 closed on 2026-12-05: a checkout ahead of its tag reported the released version, so two scores labelled 5.1.3 came from different code; a checkout off its `v<version>` tag now reports `<version>+dev.<short sha>` on every surface and in scan history, and starts its own history series.
 
 D244 through D248 closed on 2026-12-05, from the audit of PR #330: the push test selector missed committed changes, conftest fixtures and tests that list a folder, so a push could skip tests its change reached; the account-switch check missed sync split across files and relative store imports, and read "author" as a credential; and the prompt dropped a focus list when only a row past its cap failed.
 

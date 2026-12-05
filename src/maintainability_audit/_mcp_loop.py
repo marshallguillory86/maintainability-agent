@@ -16,12 +16,13 @@ from pathlib import Path
 from typing import Any
 
 from ._calibration import CALIBRATION_C
+from ._effective_version import running_version
 from ._handoff import prompt_targets
 from ._recurrence import escalations
 from ._scan_history import append_scan, read_history, record_of, segments
 from ._trends import trend_report
 from .baseline import finding_fingerprints
-from .config import VERSION, PathNotAllowed, read_operator_file, repository_path
+from .config import PathNotAllowed, read_operator_file, repository_path
 
 DEFAULT_BASELINE_PATH = ".maintainability/baseline.json"
 
@@ -120,7 +121,7 @@ def record_scan_and_attach(report: dict[str, Any], config: dict[str, Any],
     from dataclasses import replace
 
     pending = record_of(
-        report, config, VERSION, CALIBRATION_C,
+        report, config, running_version(), CALIBRATION_C,
         tuple(sorted(finding_fingerprints(report))))
     attach_history_views(report, history_path, root,
                          pending=pending if record else None)

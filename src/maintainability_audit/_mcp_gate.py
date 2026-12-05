@@ -17,12 +17,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from ._effective_version import running_version
 from ._mcp_setup import run_tests_pending, setup_pending, staged_questions
 from ._running_version import version_drift
 from ._security_delegate import scanner_gaps
 from ._test_execution import consented_without_command
 from ._user_config import mark_repo_seen
-from .config import VERSION
 
 
 def _gate(root: Path, config_path: str | None,
@@ -73,7 +73,7 @@ def _envelope(root: Path) -> dict[str, Any]:
     mark_repo_seen(root)
     reply = {
         "agent": "maintainability-agent",
-        "agent_version": VERSION,
+        "agent_version": running_version(),
         "audit_ran": False,
     }
     # Carried on the replies that run no audit, because this is the surface

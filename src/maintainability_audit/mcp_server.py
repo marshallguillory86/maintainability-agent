@@ -22,6 +22,7 @@ from typing import Any
 
 from . import _mcp_servers
 from ._catalog import PolicyError as PolicyError
+from ._effective_version import running_version
 
 # Redundant aliases on purpose: every name the split moved to
 # `_mcp_audit` stays importable from here, so no consumer or test needs
@@ -127,7 +128,7 @@ def server_info(roots: tuple[Path, ...] | None = None) -> dict[str, Any]:
     drift = version_drift()
     return {
         "agent": "maintainability-agent",
-        "agent_version": VERSION,
+        "agent_version": running_version(),
         # None when the loaded code and the installed distribution agree,
         # which is the ordinary case and says nothing (D188).
         "version_drift": drift,
@@ -488,7 +489,7 @@ def create_server(*, roots: tuple[Path, ...] | None = None):
     ledger = _RootLedger(roots if roots is not None else allowed_roots())
     server = MCPServer(
         "maintainability-agent",
-        version=VERSION,
+        version=running_version(),
         instructions=SERVER_INSTRUCTIONS,
     )
     # Field names, not the camelCase aliases. Both construct an identical

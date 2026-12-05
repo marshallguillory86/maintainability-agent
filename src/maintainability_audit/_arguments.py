@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 
-from .config import VERSION
+from ._effective_version import running_version
 
 
 def _add_gate_arguments(parser: argparse.ArgumentParser) -> None:
@@ -122,7 +122,7 @@ def _add_artifact_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--version", action="version", version=f"maintainability-agent {VERSION}")
+    parser.add_argument("--version", action="version", version=f"maintainability-agent {running_version()}")
     parser.add_argument("--root", default=".", help="Repository root to scan.")
     parser.add_argument("--config", help="Path to JSON config.")
     # Default None, not "markdown": the TTY question (8.4) only fires

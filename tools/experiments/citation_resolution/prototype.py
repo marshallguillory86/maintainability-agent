@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import builtins
+import io
 import json
 import keyword
 import os
@@ -105,26 +106,48 @@ def identifiers(tree: ast.AST, acc: set[str], imports: list) -> None:
             acc.update(_plain_names(node))
 
 
+_DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def _docstring(node: ast.AST) -> ast.Expr | None:
+    """The node's docstring statement, if its body opens with one."""
+    if not isinstance(node, _DOCUMENTED) or not node.body:
+        return None
+    first = node.body[0]
+    if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) \
+            and isinstance(first.value.value, str):
+        return first
+    return None
+
+
+def _docstring_lines(tree: ast.AST):
+    for node in ast.walk(tree):
+        doc = _docstring(node)
+        if doc is None:
+            continue
+        for k, line in enumerate(doc.value.value.splitlines()):
+            if not line.strip().startswith((">>>", "...")):
+                yield doc.lineno + k, line
+
+
+def _comment_lines(source: str) -> list[tuple[int, str]]:
+    """Comment lines that are prose; none when the source does not tokenize."""
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return []
+    out = []
+    for tok in tokens:
+        text = tok.string.lstrip("#").strip() if tok.type == tokenize.COMMENT else ""
+        if text and not _parses(text):
+            out.append((tok.start[0], text))
+    return out
+
+
 def texts(source: str, tree: ast.AST):
     """Yield (line, text) for docstring and comment lines."""
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            body = node.body
-            if body and isinstance(body[0], ast.Expr) and isinstance(
-                    getattr(body[0], "value", None), ast.Constant) and isinstance(body[0].value.value, str):
-                for k, line in enumerate(body[0].value.value.splitlines()):
-                    if line.strip().startswith((">>>", "...")):
-                        continue
-                    yield body[0].lineno + k, line
-    try:
-        import io
-        for tok in tokenize.generate_tokens(io.StringIO(source).readline):
-            if tok.type == tokenize.COMMENT:
-                text = tok.string.lstrip("#").strip()
-                if text and not _parses(text):
-                    yield tok.start[0], text
-    except (tokenize.TokenError, IndentationError, SyntaxError):
-        pass
+    yield from _docstring_lines(tree)
+    yield from _comment_lines(source)
 
 
 def _parses(text: str) -> bool:
@@ -162,19 +185,23 @@ def qualifies(span: str, role: bool) -> bool:
     return role or "_" in bare or "." in bare or span.endswith("()") or bool(re.search(r".[A-Z]", bare))
 
 
+def _is_builtin(bare: str, segs: list[str]) -> bool:
+    return bare in BUILTIN or (segs[0] in BUILTIN and len(segs) == 1)
+
+
+def _is_constant_shaped(bare: str) -> bool:
+    return not re.search(r"[a-z]", bare) and not bare.startswith("_")
+
+
 def excluded(span: str, external: set[str], ext_names: set[str]) -> bool:
     bare = span[:-2] if span.endswith("()") else span
     segs = bare.split(".")
-    first, last = segs[0], segs[-1]
-    if bare in BUILTIN or first in BUILTIN and len(segs) == 1:
-        return True
-    if first in STDLIB or first in external or first in ext_names:
-        return True
-    if len(segs) > 1 and last in EXTS:
-        return True
-    if not re.search(r"[a-z]", bare) and not bare.startswith("_"):
-        return True
-    return first in PLACEHOLDERS or first.startswith(PREFIXES)
+    first = segs[0]
+    foreign = first in STDLIB or first in external or first in ext_names
+    file_name = len(segs) > 1 and segs[-1] in EXTS
+    placeholder = first in PLACEHOLDERS or first.startswith(PREFIXES)
+    return (_is_builtin(bare, segs) or foreign or file_name
+            or _is_constant_shaped(bare) or placeholder)
 
 
 def _parse_all(root: Path, files: list[str]) -> tuple[dict, int]:

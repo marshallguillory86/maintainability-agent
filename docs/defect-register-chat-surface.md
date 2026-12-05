@@ -9224,7 +9224,86 @@ a code block that begins with a number and a full stop.
 found,' rendered outside the ordered list" and the second lists ten orphaned
 lines across the four documents.
 
+### D244 — Closed: the push test selector missed committed changes (High)
+
+Found on 2026-12-05 by the audit of PR #330. tools/affected_tests.py read the
+changed files from `git diff --name-only <fork>` alone, which compares the
+fork with the working tree. At the push gate the change is already committed
+and the working tree matches HEAD, so the commits since the fork were found
+only by luck. A push whose files were all committed could select no tests and
+pass. The changed set is now the union of the commits since the fork and any
+uncommitted edits.
+
+*Closing test:*
+test_changed_since_includes_committed_change_when_worktree_matches_fork in
+tests/test_affected_tests.py.
+
+*Mutation:* on db79cea with only the tests copied in, the test fails.
+
+### D245 — Closed: the push test selector missed conftest fixtures and folder-listing tests (High)
+
+Found on 2026-12-05 by the same audit. A module imported only by a nested
+conftest.py reached no test, although every test below that conftest runs
+it as a fixture. A changed document under docs/ reached no test, although
+tests read the folder by name ("docs", "docs/…"). Both let a push skip the
+tests its change could break. A reached conftest.py now selects the tests
+below it, and a changed non-Python file selects the tests that name its top
+folder as a string.
+
+*Closing tests:*
+test_module_imported_by_nested_conftest_selects_tests_below_that_conftest
+and test_changed_document_selects_tests_that_list_the_docs_directory in
+tests/test_affected_tests.py.
+
+*Mutation:* on db79cea with only the tests copied in, both tests fail.
+
+### D246 — Closed: the account-switch check missed sync split across files and relative store imports (Medium)
+
+Found on 2026-12-05 by the same audit of D239's check. It counted sync only
+when one client file both read the device store and uploaded, so the usual
+layout, a store module and a separate sync module, was never flagged. A client
+test that imported the store by a relative path (`./store.js`) was not seen as
+touching the store. An upload now counts as sync once any client file reads
+the store, and a module name matches the file stem that ends a quoted import
+path.
+
+*Closing tests:*
+test_fires_when_store_read_and_upload_are_in_different_client_files and
+test_relative_store_import_in_client_test_touches_device_store in
+tests/test_account_switch_is_tested.py.
+
+*Mutation:* on db79cea with only the tests copied in, both tests fail.
+
+### D247 — Closed: the account-switch check read "author" as a credential store (Low)
+
+Found on 2026-12-05 by the same audit. The credential pattern matched `auth`
+inside any word, so a file about authors counted as an account handler and
+could raise the finding on a repository with no sign-in at all. `auth` now
+matches as a word or as authentication, authorization, authstate or
+authheader, and not when another letter follows.
+
+*Closing test:* test_author_is_not_classified_as_a_credential_store in
+tests/test_account_switch_is_tested.py.
+
+*Mutation:* on db79cea with only the tests copied in, the test fails.
+
+### D248 — Closed: the prompt dropped a focus list when only a row past its cap failed (Medium)
+
+Found on 2026-12-05 by the same audit of D240's display bounds. When every
+row inside a focus list's window passed and a row past the cap failed, the
+window was empty and the prompt printed nothing, neither the heading nor the
+"Showing N of M" line D240 requires. The failing row was hidden with no sign
+of the cut. The list now prints its heading and "Showing 0 of N".
+
+*Closing test:*
+test_prompt_keeps_large_file_section_when_only_hidden_row_fails in
+tests/test_no_silent_truncation_display.py.
+
+*Mutation:* on db79cea with only the tests copied in, the test fails.
+
 ## Disposition
+
+D244 through D248 closed on 2026-12-05, from the audit of PR #330: the push test selector missed committed changes, conftest fixtures and tests that list a folder, so a push could skip tests its change reached; the account-switch check missed sync split across files and relative store imports, and read "author" as a credential; and the prompt dropped a focus list when only a row past its cap failed.
 
 D241, D242 and D243 closed on 2026-12-04: an audit of a merged CI change found the security floor's main-only condition checked by substring and its install order unchecked, now pinned exactly with in-test mutations; and numbered items rendered as plain text in four documents, fixed at the source and guarded across every rendered page.
 

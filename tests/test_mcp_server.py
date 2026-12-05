@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from _mcp_fixtures import _drop_generated_line
 
-from maintainability_audit.config import VERSION
+from maintainability_audit._effective_version import running_version
 from maintainability_audit.mcp_server import (
     PathNotAllowed,
     audit_repository,
@@ -228,7 +228,7 @@ def test_real_stdio_process_initializes_and_reports_its_boundary(tmp_path: Path)
             assert not result.is_error
             info = result.structured_content
             assert info["agent"] == "maintainability-agent"
-            assert info["agent_version"] == VERSION
+            assert info["agent_version"] == running_version()
             assert info["transport"] == "stdio"
             assert info["allowed_roots"] == [str(tmp_path.resolve())]
             assert info.get("read_only") is not True

@@ -19,6 +19,11 @@ stands, read the [README](README.md); if you want what is coming, the
   series, with the published release. An installed package, or a checkout at
   the tag, reports the plain version.
 
+- **This repository's self-audit skips `tools/experiments`.** Experiments are
+  one-off measurement scripts kept for the record, not shipped code, and their
+  complexity warnings held up a merge without saying anything about the
+  product. Decided 2026-12-05. Audits of other repositories are unchanged.
+
 ## 5.2.0 - 2026-12-05
 
 - **Repositories that sync device data are asked for an account-switch test

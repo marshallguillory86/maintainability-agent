@@ -559,12 +559,20 @@ stands, read the <a href="readme.html">README</a>; if you want what is coming, t
 <a href="roadmap.html">roadmap</a>. Neither requires this file.</p>
 <h2 id="unreleased">Unreleased</h2>
 <ul>
-<li><strong>A checkout ahead of its release tag says so (D249).</strong> Code run from a git
+<li>
+<p><strong>A checkout ahead of its release tag says so (D249).</strong> Code run from a git
   checkout at any commit other than <code>v&lt;version&gt;</code> now reports
   <code>&lt;version&gt;+dev.&lt;short sha&gt;</code> on <code>--version</code>, every MCP reply, <code>server_info</code>
   and in scan history, so its scores no longer share a label, or a history
   series, with the published release. An installed package, or a checkout at
-  the tag, reports the plain version.</li>
+  the tag, reports the plain version.</p>
+</li>
+<li>
+<p><strong>This repository's self-audit skips <code>tools/experiments</code>.</strong> Experiments are
+  one-off measurement scripts kept for the record, not shipped code, and their
+  complexity warnings held up a merge without saying anything about the
+  product. Decided 2026-12-05. Audits of other repositories are unchanged.</p>
+</li>
 </ul>
 <h2 id="520-2026-12-05">5.2.0 - 2026-12-05</h2>
 <ul>

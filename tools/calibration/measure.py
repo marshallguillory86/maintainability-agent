@@ -123,7 +123,6 @@ def measure(path: Path, repo: dict, *, with_analyzers: bool = False) -> dict:
     """
     config = load_config(None)
     report = build_report(path, config)
-    summary = report["summary"]
     # Normalized rather than passed raw. `dimension_pressures` has taken
     # typed evidence since ADR 001 stage 4, and this script kept handing
     # it the summary dict -- so it has raised on every repository since
@@ -131,7 +130,23 @@ def measure(path: Path, repo: dict, *, with_analyzers: bool = False) -> dict:
     # was not reproducible for two days, which is P6's whole promise, and
     # nothing noticed because no test runs this file.
     evidence = normalize_report_evidence(report)
-    row = {
+    row = _built_in_row(repo, report["summary"], evidence)
+    # Always present, null when the pool did not contribute. The
+    # derivation refuses a row without the key, because a file from the
+    # pre-analyzer pipeline is indistinguishable from a current one until
+    # the constant comes out unchanged — and "the pool ran and measured
+    # nothing" is a different fact from "nobody asked the pool".
+    row["analyzer_dimensions"] = None
+    row["analyzer_production_dimensions"] = None
+    row["analyzer_coverage"] = None
+    if with_analyzers:
+        _record_analyzers(row, path, config, report, evidence)
+    return row
+
+
+def _built_in_row(repo: dict, summary: dict, evidence) -> dict:
+    """Provenance and the built-in detectors' reading for one repository."""
+    return {
         "repo": repo["name"],
         # Provenance, so a stored row can be checked rather than trusted.
         # Rows used to carry the repository name alone: nothing said which
@@ -148,30 +163,24 @@ def measure(path: Path, repo: dict, *, with_analyzers: bool = False) -> dict:
         "dimensions": dimension_pressures(evidence.summary),
         "evidence": {key: summary[key] for key in EVIDENCE_KEYS},
     }
-    # Always present, null when the pool did not contribute. The
-    # derivation refuses a row without the key, because a file from the
-    # pre-analyzer pipeline is indistinguishable from a current one until
-    # the constant comes out unchanged — and "the pool ran and measured
-    # nothing" is a different fact from "nobody asked the pool".
-    row["analyzer_dimensions"] = None
-    row["analyzer_production_dimensions"] = None
-    row["analyzer_coverage"] = None
-    if with_analyzers:
-        _unused_a, _unused_p, coverage = _analyzer_row(path, config)
-        # Taken from the report rather than recomputed. This script used
-        # to call `analyzer_pressures` itself, without the built-in
-        # readings that complete a criterion set no single tool covers —
-        # so the corpus recorded 6 of 180 rows as analyzer-driven while a
-        # live audit of the same tree recorded far more, and the constant
-        # was being fitted to a pipeline that had stopped shipping.
-        published = report.get("analyzer_pressures") or {}
-        row["analyzer_dimensions"] = published.get("all_code")
-        row["analyzer_production_dimensions"] = published.get("production")
-        row["analyzer_coverage"] = coverage
-        # The built-in production reading, so the production comparison
-        # has a denominator measured the same way on both sides.
-        row["production_dimensions"] = production_pressures(evidence.summary)
-    return row
+
+
+def _record_analyzers(row: dict, path: Path, config: dict, report: dict, evidence) -> None:
+    """Fill the analyzer fields of ``row`` from the report and the pool's coverage."""
+    _unused_a, _unused_p, coverage = _analyzer_row(path, config)
+    # Taken from the report rather than recomputed. This script used
+    # to call `analyzer_pressures` itself, without the built-in
+    # readings that complete a criterion set no single tool covers —
+    # so the corpus recorded 6 of 180 rows as analyzer-driven while a
+    # live audit of the same tree recorded far more, and the constant
+    # was being fitted to a pipeline that had stopped shipping.
+    published = report.get("analyzer_pressures") or {}
+    row["analyzer_dimensions"] = published.get("all_code")
+    row["analyzer_production_dimensions"] = published.get("production")
+    row["analyzer_coverage"] = coverage
+    # The built-in production reading, so the production comparison
+    # has a denominator measured the same way on both sides.
+    row["production_dimensions"] = production_pressures(evidence.summary)
 
 
 def _analyzer_row(path: Path, config: dict) -> tuple[dict | None, dict | None, dict | None]:

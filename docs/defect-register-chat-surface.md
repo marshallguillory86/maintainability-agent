@@ -9301,7 +9301,7 @@ tests/test_no_silent_truncation_display.py.
 
 *Mutation:* on db79cea with only the tests copied in, the test fails.
 
-### D249 — Open: a checkout ahead of its tag reports the released version (Low)
+### D249 — Closed: a checkout ahead of its tag reported the released version (Low)
 
 Found on 2026-12-05 diagnosing a private iOS repository's report. One repository
 scored test presence 5.0 on 2026-11-25 and 0.0 on 2026-12-05, both reports
@@ -9309,20 +9309,58 @@ labelled 5.1.3 with an unchanged configuration. They came from different code:
 the first from this repository's editable checkout, which already carried
 D238 (merged after the v5.1.3 tag), the second from the published 5.1.3, which
 reads its Xcode test target as production. `__version__` names the last release,
-so code ahead of the tag is reported as that release, and two scores under one
-version cannot be compared. Ruled a Low defect on 2026-12-05.
+so code ahead of the tag was reported as that release, and two scores under one
+version could not be compared. Ruled a Low defect on 2026-12-05.
 
-*Required:* a run from a checkout ahead of its tag reports a version that says
-so (for example a `+dev` suffix with the commit), on every surface that prints
-the version and in scan history.
+`__version__` stays the one literal (D198). `running_version()` in
+`_effective_version.py` is what every surface now prints and what scan history
+records: the plain release for an installed package or a checkout exactly at
+`v<version>`, and `<version>+dev.<short sha>`, a PEP 440 local version, for this
+project's checkout at any other commit, including one whose release is not
+tagged yet. Git is consulted only when the loaded package sits at
+`src/maintainability_audit` under a `pyproject.toml` naming this project, never
+the audited repository's. Git missing, no repository, or a shallow clone without
+the tag answers the plain release, and nothing raises. The surfaces are
+`--version`, the gate replies, the audit result, `server_info`, the MCP server's
+own version, and the history written by audits and by `--backfill`. The version
+drift check (D188) and the MCP server registry still compare the plain release,
+because installed metadata never carries the suffix.
 
-*Falsifier:* pending. It is written first, after 5.2.0 ships.
+A `+dev` version is not comparable with the release: `tool_version` is a
+comparability field compared exactly, so a checkout's scores start their own
+series, and two different dev commits do not join either.
 
-*Mutation:* pending with the falsifier.
+*Closing tests:*
+test_a_checkout_at_its_release_tag_reports_the_plain_version,
+test_a_checkout_ahead_of_its_tag_reports_a_dev_version_naming_the_commit,
+test_a_checkout_whose_release_is_not_tagged_yet_reports_a_dev_version,
+test_a_detached_head_ahead_of_the_tag_reports_a_dev_version,
+test_a_detached_head_at_the_tag_reports_the_plain_version,
+test_an_installed_package_inside_an_audited_repository_reports_the_plain_version,
+test_another_projects_checkout_is_never_consulted,
+test_a_source_tree_with_no_git_reports_the_plain_version,
+test_git_missing_reports_the_plain_version,
+test_a_shallow_clone_without_the_tag_reports_the_plain_version,
+test_an_inherited_git_dir_does_not_redirect_the_question,
+test_nothing_raises_on_a_nonsense_release,
+test_the_cli_version_flag_reports_the_running_version,
+test_the_gate_reply_reports_the_running_version,
+test_the_audit_result_reports_the_running_version,
+test_server_info_reports_the_running_version,
+test_scan_history_records_the_running_version,
+test_backfilled_history_records_the_running_version and
+test_a_dev_version_does_not_join_the_release_series in
+tests/test_a_checkout_ahead_of_its_tag_says_so.py.
+
+*Mutation:* the tests were committed first and 19 of the 20 failed before the
+fix (the comparability test records the existing behaviour and passed).
+Skipping the at-the-tag comparison fails the three tests whose checkout sits at
+the tag (attached, detached, and under an inherited `GIT_DIR`); skipping
+the project-name check fails test_another_projects_checkout_is_never_consulted.
 
 ## Disposition
 
-**D249 is open (Low)**, filed on 2026-12-05: a checkout ahead of its tag reports the released version, so two scores labelled 5.1.3 came from different code. Its fix follows 5.2.0, test first.
+D249 closed on 2026-12-05: a checkout ahead of its tag reported the released version, so two scores labelled 5.1.3 came from different code; a checkout off its `v<version>` tag now reports `<version>+dev.<short sha>` on every surface and in scan history, and starts its own history series.
 
 D244 through D248 closed on 2026-12-05, from the audit of PR #330: the push test selector missed committed changes, conftest fixtures and tests that list a folder, so a push could skip tests its change reached; the account-switch check missed sync split across files and relative store imports, and read "author" as a credential; and the prompt dropped a focus list when only a row past its cap failed.
 

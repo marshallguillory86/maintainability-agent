@@ -12,6 +12,13 @@ stands, read the [README](README.md); if you want what is coming, the
 
 ## Unreleased
 
+- **A checkout ahead of its release tag says so (D249).** Code run from a git
+  checkout at any commit other than `v<version>` now reports
+  `<version>+dev.<short sha>` on `--version`, every MCP reply, `server_info`
+  and in scan history, so its scores no longer share a label, or a history
+  series, with the published release. An installed package, or a checkout at
+  the tag, reports the plain version.
+
 ## 5.2.0 - 2026-12-05
 
 - **Repositories that sync device data are asked for an account-switch test

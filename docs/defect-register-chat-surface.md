@@ -9330,6 +9330,10 @@ A `+dev` version is not comparable with the release: `tool_version` is a
 comparability field compared exactly, so a checkout's scores start their own
 series, and two different dev commits do not join either.
 
+*Considered and deferred, 2026-12-05:* marking uncommitted edits (a `.dirty`
+suffix) on a checkout at its tag. It costs a `git status` on every run, and the
+case that found D249 was committed code. Not built for now; reversible.
+
 *Closing tests:*
 test_a_checkout_at_its_release_tag_reports_the_plain_version,
 test_a_checkout_ahead_of_its_tag_reports_a_dev_version_naming_the_commit,

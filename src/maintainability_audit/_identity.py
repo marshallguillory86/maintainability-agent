@@ -42,6 +42,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ._display_caps import complete
 from ._finding_match import (
     declaration_fingerprint,
     duplicate_fingerprint,
@@ -82,7 +83,7 @@ def declaration_identities(report: dict[str, Any]) -> dict[tuple[str, str, int],
     because it produces no finding, and numbering it would shift the
     ordinal of every failing declaration below it.
     """
-    hotspots = [i for i in report.get("function_hotspots", []) if i["status"] == "fail"]
+    hotspots = [i for i in complete(report, "function_hotspots") if i["status"] == "fail"]
     ordinals = ordinals_by(hotspots, lambda i: (i["path"], i["name"]), lambda i: i["start_line"])
     return {
         (item["path"], item["name"], item["start_line"]):
@@ -100,7 +101,7 @@ def risk_identities(report: dict[str, Any]) -> dict[tuple[str, str, int], str]:
     pattern" rather than the pattern's own name. No such identity is ever
     in the report, so every risk target was silently discarded.
     """
-    risks = list(report.get("risk_findings", []))
+    risks = complete(report, "risk_findings")
     ordinals = ordinals_by(risks, lambda i: (i["path"], i["name"]), lambda i: i["line"])
     return {
         (item["path"], item["name"], item["line"]):

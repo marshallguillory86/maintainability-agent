@@ -183,21 +183,32 @@ def _fortran_end(masked: list[str], lines: list[str], start: int) -> int:
         depth -= closed
         if not statement:
             continue
-        if _END_RE.match(statement) or _BLOCK_END_RE.match(statement):
-            depth -= 1
-            if depth <= 0:
-                return number
-            continue
-        labelled_do = _LABELLED_DO_RE.match(statement)
-        if labelled_do is not None:
-            pending_labels.append(labelled_do.group(1))
-            depth += 1
-            continue
-        if _BLOCK_OPENER_RE.match(statement) or any(
-            pattern.match(statement) for pattern in _OPENERS
-        ):
-            depth += 1
+        change, is_end = _depth_change(statement, pending_labels)
+        depth += change
+        if is_end and depth <= 0:
+            return number
     return max(indent_bounded_end(lines, start), start)
+
+
+def _depth_change(statement: str, pending_labels: list[str]) -> tuple[int, bool]:
+    """How one statement moves the unit depth, and whether it was an `end`.
+
+    Only an `end` may close the unit, so the caller needs to know which
+    kind of statement moved the count, not just by how much. A labelled
+    `do` is recorded in ``pending_labels`` so the statement carrying its
+    label can close it later.
+    """
+    if _END_RE.match(statement) or _BLOCK_END_RE.match(statement):
+        return -1, True
+    labelled_do = _LABELLED_DO_RE.match(statement)
+    if labelled_do is not None:
+        pending_labels.append(labelled_do.group(1))
+        return 1, False
+    if _BLOCK_OPENER_RE.match(statement) or any(
+        pattern.match(statement) for pattern in _OPENERS
+    ):
+        return 1, False
+    return 0, False
 
 
 def fortran_declaration_ranges(lines: list[str]) -> tuple[list[DeclRange], list[str]]:

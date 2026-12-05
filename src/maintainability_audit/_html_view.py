@@ -214,37 +214,38 @@ def _chart_sections(records: list[Any], score: dict[str, Any]) -> list[str]:
     # direction -- `_direction_sentence`, which reads the comparable tail
     # only -- not in whether a point appears on the rollup chart.
     dates = _scan_dates(records)
-    parts = ["<h2>Estimate over recorded scans</h2>"]
     estimate_points = [
         (index, r.estimate, r.range_low, r.range_high)
         for index, r in enumerate(records) if r.estimate is not None
     ]
-    parts.append(_charts.line_chart("chart-estimate", estimate_points, 0.0, 5.0,
-                                    x_labels=dates))
-
-    parts.append("<h2>Pillars over time (condition)</h2>")
-    pillar_names = sorted({name for r in records for name in (r.pillars or {})})
-    pillar_series = {
-        name: [(i, (r.pillars or {}).get(name), None, None)
-               for i, r in enumerate(records) if (r.pillars or {}).get(name) is not None]
-        for name in pillar_names
-    }
-    parts.append(_charts.multi_line_chart("chart-pillars", pillar_series, 0.0, 5.0,
-                                          x_labels=dates))
-    parts.append(_gap_note(records, "pillars"))
-
-    parts.append("<h2>Practice level over time (maturity — a separate series)</h2>")
     practice_points = [
         (i, float(r.practice_level), None, None)
         for i, r in enumerate(records) if r.practice_level is not None
     ]
-    parts.append(_charts.line_chart("chart-practice", practice_points, 0.0, 5.0,
-                                    y_title="maturity (0-5)", x_labels=dates))
-    parts.append(_gap_note(records, "practice_level"))
+    return [
+        "<h2>Estimate over recorded scans</h2>",
+        _charts.line_chart("chart-estimate", estimate_points, 0.0, 5.0, x_labels=dates),
+        "<h2>Pillars over time (condition)</h2>",
+        _charts.multi_line_chart("chart-pillars", _pillar_series(records), 0.0, 5.0,
+                                 x_labels=dates),
+        _gap_note(records, "pillars"),
+        "<h2>Practice level over time (maturity — a separate series)</h2>",
+        _charts.line_chart("chart-practice", practice_points, 0.0, 5.0,
+                           y_title="maturity (0-5)", x_labels=dates),
+        _gap_note(records, "practice_level"),
+        "<h2>Categories, this scan</h2>",
+        _charts.bar_chart("chart-categories", score.get("categories") or {}),
+    ]
 
-    parts.append("<h2>Categories, this scan</h2>")
-    parts.append(_charts.bar_chart("chart-categories", score.get("categories") or {}))
-    return parts
+
+def _pillar_series(records: list[Any]) -> dict[str, list[Any]]:
+    """One series per pillar any scan recorded, with a gap where a scan did not."""
+    pillar_names = sorted({name for r in records for name in (r.pillars or {})})
+    return {
+        name: [(i, (r.pillars or {}).get(name), None, None)
+               for i, r in enumerate(records) if (r.pillars or {}).get(name) is not None]
+        for name in pillar_names
+    }
 
 
 def _scan_dates(records: list[Any]) -> list[str]:
@@ -428,8 +429,11 @@ def _test_honesty_rows(honesty: dict[str, Any]) -> list[tuple[str, str, str]]:
     rows = [(label, f"{item['path']}:{item['line']}", item["text"])
             for key, label in _HONESTY_KINDS for item in honesty.get(key) or []]
     specs = honesty.get("spectables") or {}
+    switch = (honesty.get("account_switch") or {}).get("findings") or []
     return rows + [(f"Spectables: {item['check']}", f"{item['path']}:{item['line']}", item["message"])
-                   for item in specs.get("findings") or []]
+                   for item in specs.get("findings") or []] + [
+        (f"{item['message']} ({item['severity']})", ", ".join(item["paths"]), item["remediation"])
+        for item in switch]
 
 
 def _test_honesty_section(report: dict[str, Any]) -> list[str]:

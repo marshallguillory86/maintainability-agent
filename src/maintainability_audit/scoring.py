@@ -487,6 +487,18 @@ def _score_document(
         # by subtracting the blocker text from the aspect layer. Naming
         # the resolved set makes it a field (D206).
         "not_applicable": sorted(not_applicable),
+        **_judgment_layer(normalized, worst, blockers, verified),
+    }
+
+
+def _judgment_layer(
+    normalized: dict[str, float | None],
+    worst: list[tuple[str, float]],
+    blockers: list[str],
+    verified: dict[str, Any],
+) -> dict[str, Any]:
+    """The rubric, the multiples and the explanation, in the score block's key order."""
+    return {
         # The judgment layer, in the open: which aspects feed which
         # category at what weight, and what is not scored at all.
         "rubric": {

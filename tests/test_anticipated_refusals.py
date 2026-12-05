@@ -92,12 +92,8 @@ def _base_names(node: ast.ClassDef) -> set[str]:
     return names
 
 
-def _named_exceptions() -> dict[str, str]:
-    """Every class in the package that inherits from Exception, by name.
-
-    Walks the source, not the import graph, so a type added in a module
-    nobody imports still has to be classified.
-    """
+def _exception_definitions() -> tuple[dict[str, set[str]], dict[str, str]]:
+    """Collect each class's direct bases and its package-relative source path."""
     bases_of: dict[str, set[str]] = {}
     defined_in: dict[str, str] = {}
     for path in sorted(PACKAGE.rglob("*.py")):
@@ -106,7 +102,10 @@ def _named_exceptions() -> dict[str, str]:
             if isinstance(node, ast.ClassDef):
                 bases_of[node.name] = _base_names(node)
                 defined_in[node.name] = str(path.relative_to(PACKAGE.parent.parent))
+    return bases_of, defined_in
 
+
+def _named_exception_names(bases_of: dict[str, set[str]]) -> set[str]:
     named: set[str] = set()
     changed = True
     while changed:
@@ -117,7 +116,18 @@ def _named_exceptions() -> dict[str, str]:
             if bases & _EXCEPTION_ROOTS or bases & named:
                 named.add(name)
                 changed = True
-    return {name: defined_in[name] for name in sorted(named)}
+    return named
+
+
+def _named_exceptions() -> dict[str, str]:
+    """Every class in the package that inherits from Exception, by name.
+
+    Walks the source, not the import graph, so a type added in a module
+    nobody imports still has to be classified.
+    """
+    bases_of, defined_in = _exception_definitions()
+    names = _named_exception_names(bases_of)
+    return {name: defined_in[name] for name in sorted(names)}
 
 
 def _except_handler_types(tree: ast.AST) -> tuple[list[str], list[tuple[str, ...]]]:

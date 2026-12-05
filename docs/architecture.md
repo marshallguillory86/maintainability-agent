@@ -22,6 +22,7 @@ flowchart TB
     _setup_persist["_setup_persist"]
     _setup_errors["_setup_errors"]
     _mcp_audit["_mcp_audit"]
+    _mcp_loop["_mcp_loop"]
     _mcp_gate["_mcp_gate"]
     _mcp_resources["_mcp_resources"]
     _mcp_grants["_mcp_grants"]
@@ -39,6 +40,7 @@ flowchart TB
     renderers["renderers"]
     prompts["prompts"]
     _prompt_sections["_prompt_sections"]
+    _prompt_finding_sections["_prompt_finding_sections"]
     _hostile_prompt["_hostile_prompt"]
     sarif["sarif"]
     baseline["baseline"]
@@ -109,6 +111,7 @@ flowchart TB
     _test_pairing["_test_pairing"]
     _test_honesty["_test_honesty"]
     _spectables["_spectables"]
+    _account_switch["_account_switch"]
     _test_execution["_test_execution"]
     _test_commands["_test_commands"]
   end
@@ -161,6 +164,7 @@ flowchart TB
 
   subgraph foundations["foundations"]
     _metrics_types["_metrics_types"]
+    _source_kinds["_source_kinds"]
     _grammar["_grammar"]
     _masking["_masking"]
     _hotspots["_hotspots"]
@@ -173,7 +177,9 @@ flowchart TB
     _walk["_walk"]
     git_tools["git_tools"]
     _scan_history["_scan_history"]
+    _scan_record["_scan_record"]
     _finding_match["_finding_match"]
+    _display_caps["_display_caps"]
     instructions["instructions"]
     _runner["_runner"]
     _catalog["_catalog"]
@@ -191,19 +197,19 @@ flowchart TB
   parsing --> foundations
 ```
 
-`_bands` sits in scoring because it is rubric data. Declaration and file-size pressures use it (3.2). `_finding_match` owns structured identity and matching; `_identity` presents the ordinal labels derived from the report. `_user_config` owns the XDG user configuration and per-repository seen state; it belongs beside `config` in foundations. `_safe_write` is the single way the agent writes into a tree it is auditing — bounded, symlink-refusing, staged and renamed so no existing inode is opened for writing — and sits in foundations for the same reason: every layer that writes must reach it, and it reaches nothing but `config` (D34). `_walk` is the single way the agent walks that tree: it never enters `.git`, never follows a symlinked directory out, and treats a directory that vanished mid-walk as empty, so a worktree git adds during an audit cannot abort it. `_semantic` classifies type-backed findings; `_semantic_ts` supplies TypeScript type facts from recordings or an already-installed `tsc`; `_semantic_policy` loads the optional checked-in policy.
+`_bands` sits in scoring because it is rubric data. Declaration and file-size pressures use it (3.2). `_finding_match` owns structured identity and matching; `_display_caps` owns the report rows past each display cap, and every consumer of the complete finding set reads it; `_identity` presents the ordinal labels derived from the report. `_user_config` owns the XDG user configuration and per-repository seen state; it belongs beside `config` in foundations. `_safe_write` is the single way the agent writes into a tree it is auditing — bounded, symlink-refusing, staged and renamed so no existing inode is opened for writing — and sits in foundations for the same reason: every layer that writes must reach it, and it reaches nothing but `config` (D34). `_walk` is the single way the agent walks that tree: it never enters `.git`, never follows a symlinked directory out, and treats a directory that vanished mid-walk as empty, so a worktree git adds during an audit cannot abort it. `_semantic` classifies type-backed findings; `_semantic_ts` supplies TypeScript type facts from recordings or an already-installed `tsc`; `_semantic_policy` loads the optional checked-in policy.
 
 **Chat, MCP, and an interactive CLI TTY are one setup: the same questions.** MCP is the chat transport, not a third questionnaire. `_first_run` and `_mcp_setup` are two transports of `setup_questions`, not two processes. CI and a non-TTY never ask.
 
 | Layer | Owns | May import |
 | --- | --- | --- |
-| **foundations** | Data types, config defaults, git invocation, masking primitives, `_finding_match` (structured identities plus the one matching relation used by gates and recurrence), and `_semantic_policy` | nothing internal except `_finding_match` using `git_tools` for rename evidence |
+| **foundations** | Data types, config defaults, git invocation, masking primitives, `_finding_match` (structured identities plus the one matching relation used by gates and recurrence), `_display_caps` (display lengths and the rows beyond them; other consumers import it), and `_semantic_policy` | nothing internal except `_finding_match` using `git_tools` for rename evidence; `_display_caps` imports nothing internal |
 | **parsing** | Reading files once, extracting declarations, complexity, ranges, tokens. Declaration ranges are one module per language — `_ranges_js`, `_ranges_java`, `_ranges_c`, `_ranges_cpp`, `_ranges_csharp`, `_ranges_fortran` — over `_ranges_core`, whose `scan_bounded` walks all of them identically; each module supplies only its patterns. Bounding is the one language-shaped part of that walk and is injected: braces by default, and Fortran (1.4.0) supplies an `end`-keyword finder, because the rule that a range never runs past its own body is what is shared, not the mechanism enforcing it. Dispatched by the `declarations.SCANNERS` table (1.1.0). Adding a language is a module and a row, and touches neither the core nor the dispatcher | foundations |
 | **scanners** | Producing findings: sizes, duplicates, dead code, idioms, near-duplicates, history, ADR 003 semantic classification (`_semantic`, `_semantic_ts`), and — via `_adapters` — whatever the external analyzers report; `_selection` composes the runnable set from the language inventory (D15) | foundations, parsing, `_runner` |
 | **scoring** | Turning findings into aspects, categories, an overall, a grade, and whether the evidence supports verifying it (`_verification`) | foundations, parsing (types only), the evidence boundary |
 | **assembly** | Running the scan, running the analyzer pool (`_analysis`), reading the SARIF the developer's own pipeline wrote (`_pipeline_results`, Decision 17) and stating what it found (`_documents`), the environment work order composed from coverage (`_environment`), recording the built-in detectors as their own source tier (`_built_ins`), ordering the work by risk against effort and recomputing each item's worth (`_work_order`, weights in `_work_order_weights`), deciding which of those items an agent is handed and which are withheld for a design decision (`_handoff`, split from `_work_order` at its file gate — D208), assembling the report dict, invoking the scorer once | anything below. `_conformance` compares a diff against the work order the report already produced — or against an ask the operator supplies (`--ask`, Decision 13) — and `_oracle` reads the diff's test files for the shapes that make a suite unable to fail (Decision 12) — assembly because it composes from a finished report rather than measuring a tree, and it may never reach scoring: whether a diff was obedient is a fact about an agent, not evidence about the code's condition. `_ratchet` compares the newest scan with the previous *comparable* one, refusing to subtract across an instrument change — two scans taken under different calibration cannot be differenced, and `_scan_history.segments` already owns that rule |
 | **presentation** | Markdown/chat, a self-contained HTML report, PR comment, SARIF, baseline, remediation prompt, `_hostile_prompt` (ADR 013's adversarial brief, split from `prompts` at the file-size line), `_evidence_view` (shared estimate/range/evidence/verified-grade wording), and `_identity` (labels and digests consumed from the report, never source). The renderers consume one report dictionary and do not score | foundations, presentation helpers, the report dict, and `_handoff`, `_work_order`'s presentation-facing prompt selection. `_attestation` is the fourth emitter on the prompt seam: it composes the conformance and ratchet records into one reproducible per-change artifact — the record a code-generating agent cannot honestly produce about its own output, because an author is not the independent check on their own work |
-| **entry** | Argument parsing, transport, output routing, exit codes, and first-run setup — **one question set**, two transports (`_first_run` on a CLI TTY, `_mcp_setup` over MCP elicitation; chat is MCP, not a third set) — and the MCP audit tool itself (`_mcp_audit`, split from `mcp_server`) and the D10 root-grant machinery (`_mcp_grants`, same split; grants are a server boundary, not setup) and the setup/run gate that answers with questions instead of a report (`_mcp_gate`) and the MCP resources, which answer reads and can never ask (`_mcp_resources`) and the set of refusals the transport may declare (`_mcp_refusals`, shared by both seam-binding modules so neither has to import the other) and the packaged-skill sync (`_skill_install`) and the self-update that installs a newer release and re-syncs that skill (`_self_update`, D230) and the record of running MCP servers it stops when stale (`_mcp_servers`, D232) — the one layer where the tool may ask a question | anything below. `_gates` is the post-audit half of the CLI, split when `cli.py` crossed the 500-line file gate: it composes from a finished report — did the diff obey its work order, did a dimension slip since the last comparable scan — and turns those into a process exit code. It measures nothing and may not reach scoring |
+| **entry** | Argument parsing, transport, output routing, exit codes, and first-run setup — **one question set**, two transports (`_first_run` on a CLI TTY, `_mcp_setup` over MCP elicitation; chat is MCP, not a third set) — and the MCP audit tool itself (`_mcp_audit`, split from `mcp_server`, with the scan-history and baseline loop it runs after the report in `_mcp_loop`) and the D10 root-grant machinery (`_mcp_grants`, same split; grants are a server boundary, not setup) and the setup/run gate that answers with questions instead of a report (`_mcp_gate`) and the MCP resources, which answer reads and can never ask (`_mcp_resources`) and the set of refusals the transport may declare (`_mcp_refusals`, shared by both seam-binding modules so neither has to import the other) and the packaged-skill sync (`_skill_install`) and the self-update that installs a newer release and re-syncs that skill (`_self_update`, D230) and the record of running MCP servers it stops when stale (`_mcp_servers`, D232) — the one layer where the tool may ask a question | anything below. `_gates` is the post-audit half of the CLI, split when `cli.py` crossed the 500-line file gate: it composes from a finished report — did the diff obey its work order, did a dimension slip since the last comparable scan — and turns those into a process exit code. It measures nothing and may not reach scoring |
 
 ## The rules, and why each exists
 

@@ -479,18 +479,28 @@ def main(argv: list[str] | None = None) -> int:
     config = _interactive_config(root, args.config)
     if args.init_agent_standards:
         return _instruction_pack_action(args, config)
-
     if args.backfill:
-        history_path = repository_path(
-            root, config.get("paths", {}).get("history"), DEFAULT_HISTORY_PATH)
-        try:
-            count = backfill(root, args.backfill, config, VERSION, CALIBRATION_C,
-                             history_path, interval=args.backfill_interval)
-        except ValueError as error:
-            parser.error(str(error))
-        print(f"recorded {count} scan(s) to {history_path}")
-        return 0
+        return _backfill_action(parser, args, root, config)
+    return _audit_action(parser, args, root, config)
 
+
+def _backfill_action(parser: argparse.ArgumentParser, args: argparse.Namespace,
+                     root: Path, config: dict) -> int:
+    """Record past scans into the history file and exit."""
+    history_path = repository_path(
+        root, config.get("paths", {}).get("history"), DEFAULT_HISTORY_PATH)
+    try:
+        count = backfill(root, args.backfill, config, VERSION, CALIBRATION_C,
+                         history_path, interval=args.backfill_interval)
+    except ValueError as error:
+        parser.error(str(error))
+    print(f"recorded {count} scan(s) to {history_path}")
+    return 0
+
+
+def _audit_action(parser: argparse.ArgumentParser, args: argparse.Namespace,
+                  root: Path, config: dict) -> int:
+    """One audit: build the report, record it, render it, and exit by policy."""
     selection = _selection_from(parser, args.work)
     try:
         only_paths = changed_paths(root, args.changed_only) if args.changed_only else None
@@ -507,16 +517,7 @@ def main(argv: list[str] | None = None) -> int:
                           run_analyzers=_analyzers_resolved(args, config),
                           security_pillar=args.security_pillar)
     if selection:
-        # A view over the work already gathered. The score block is
-        # untouched by construction — `select` returns a subset of the
-        # items and computes nothing — so one rubric still applies to
-        # every repository however a reader narrows the list.
-        report["work_order_selection"] = {
-            "criteria": selection,
-            "items": select(report["work_order"], **selection),
-        }
-        report["work_order_selection"]["worth"] = combined_delta(
-            report, report["work_order_selection"]["items"])
+        _attach_selection(report, selection)
     history_path = _record_this_scan(args, config, report, root)
     # Before rendering, so the record is in the report every presentation
     # and every consumer reads, rather than only in the exit code.
@@ -525,6 +526,21 @@ def main(argv: list[str] | None = None) -> int:
     write_outputs(args, report, rendered)
     mark_repo_seen(root)  # completed audit: not a first run now, whatever the gate says (D13)
     return audit_exit_code(args, report)
+
+
+def _attach_selection(report: dict, selection: dict[str, str]) -> None:
+    """A view over the work already gathered.
+
+    The score block is untouched by construction — `select` returns a
+    subset of the items and computes nothing — so one rubric still applies
+    to every repository however a reader narrows the list.
+    """
+    report["work_order_selection"] = {
+        "criteria": selection,
+        "items": select(report["work_order"], **selection),
+    }
+    report["work_order_selection"]["worth"] = combined_delta(
+        report, report["work_order_selection"]["items"])
 
 
 def _render_presentation(args: argparse.Namespace, report: dict, history_path: Path) -> str:

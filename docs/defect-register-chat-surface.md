@@ -205,8 +205,8 @@ and `test_mcp_baseline_defaults_inside_root_and_rejects_escape` in
 
 Every result keeps the run metadata, while `format` selects one report
 presentation: JSON returns the report dictionary; chat and Markdown return
-Markdown; HTML returns HTML plus the Markdown chat fallback required by ADR
-011. The bounded remediation prompt is included by default and can be omitted
+Markdown; HTML returns HTML plus the Markdown chat fallback required by ADR 011.
+The bounded remediation prompt is included by default and can be omitted
 with `include_prompt=false`; omitted advice is recorded as no targets. The
 report resource reads stored history without appending and renders the same
 document as the CLI over that series.
@@ -3632,8 +3632,8 @@ render on GitHub with two that render nowhere, which is worse for the
 reader actually looking — exactly what happened when the workflow
 image was first added with an absolute URL and showed as broken.
 
-Closed as the first change after 2.9.0 merged, once both URLs returned
-200. Both are now absolute.
+Closed as the first change after 2.9.0 merged, once both URLs returned 200.
+Both are now absolute.
 
 *Closing test:* `tests/test_readme_claims.py`:
 `test_no_readme_image_is_repository_relative`. It asserts the property —
@@ -6031,7 +6031,7 @@ blast radius rather than the defect, which the falsifier standard is
 right to treat as a different thing.
 
 *Closing test:* `test_both_spellings_of_a_directory_exclude_agree_at_every_depth`
-in `tests/test_operator_named_reads.py`.
+in `tests/test_operator_named_reads_excludes.py`.
 
 *Mutation:* the member broken is **depth**, not the prefix — handling
 `**/dir/` only where it matches the path's own first segment. The bare
@@ -6703,7 +6703,7 @@ Two steps are added to the already-required authorship job, so they are enforced
 - **Commit messages name only the commit identity.** Any address in a commit message, merges included, other than the repository's commit identity fails the pull request. It is an allowlist, so it catches a trailer for any address rather than a list of known ones.
 - **No forbidden term in the change.** Terms that must never appear live in a repository secret, not in the tree, so the check does not publish what it guards. It reads each commit's identity fields and message and every added line, reports a match by commit or file without printing the text, and fails closed when the secret is unset.
 
-*Closing tests:* `test_a_trailer_naming_another_address_fails`, `test_a_forbidden_term_in_a_message_fails_in_any_case`, `test_a_forbidden_term_added_to_a_file_fails_without_printing_it` and `test_the_forbidden_term_check_fails_closed_without_the_secret` in `tests/test_authorship_gates.py`.
+*Closing tests:* `test_a_trailer_naming_another_address_fails` in `tests/test_authorship_gates.py`; `test_a_forbidden_term_in_a_message_fails_in_any_case`, `test_a_forbidden_term_added_to_a_file_fails_without_printing_it` and `test_the_forbidden_term_check_fails_closed_without_the_secret` in `tests/test_authorship_gates_forbidden_terms.py`.
 
 *Mutation:* the trailer check narrowed back to `--no-merges` passes every named case and lets a merge message carry an address, which is outside the sample those tests name; the term check reading only the diff and not the message fails the message case; dropping the empty-secret guard turns the unset secret into a clean pass and fails the fail-closed case.
 
@@ -8803,7 +8803,7 @@ proved nothing. It runs in the required "Commit identity and signatures" job.
 `tests/test_no_private_names.py`, beside a name in a file, a path or a commit
 message being found in any case, the report never repeating it, and no names
 failing; and `test_a_name_already_in_the_tree_fails_though_the_change_never_touched_it`
-in `tests/test_authorship_gates.py`, which runs the CI step itself.
+in `tests/test_authorship_gates_forbidden_terms.py`, which runs the CI step itself.
 
 Binary files are read as well: each member of a zip (a .docx, .xlsx or
 .pptx is one), otherwise the file's bytes.
@@ -8817,8 +8817,8 @@ case-sensitive, the three that use a mixed-case name failed.
 Reported from the field on 2026-10-12, auditing a C# repository with 4.3:
 the analyzers' output for C# was not used. Reproduced on that repository.
 jscpd ran and reported 439 duplicate blocks in its `.cs` files; the report
-listed them, and the duplication grade came from the built-in detector's
-196. That is the design — only `declarations` takes its score from the
+listed them, and the duplication grade came from the built-in detector's 196.
+That is the design — only `declarations` takes its score from the
 analyzer tier (`_criteria_scope.ANALYZER_DIMENSIONS`), recorded in
 `docs/decisions.md` — and nothing on the page said so, which P8 forbids.
 
@@ -8980,8 +8980,8 @@ tool was wrong. The pre-commit mode already refused the same failure by name
 with exit 2.
 
 The workflow now audits the push's own range, `before...HEAD`, and a manual
-run the last commit. A range git cannot resolve is refused by name with exit
-2. *The class:* a job reading `base_ref` on an event where it is empty. Every
+run the last commit. A range git cannot resolve is refused by name with exit 2.
+*The class:* a job reading `base_ref` on an event where it is empty. Every
 workflow job that reads it must run only on pull requests or be guarded to
 them, read from the workflow files.
 
@@ -9109,7 +9109,211 @@ cannot pass without the fix.
 *Mutation:* with the Swift rule removed, both tests fail, and the end-to-end case
 reports 0 test files.
 
+### D239 — Closed: no test switched accounts on one client (High)
+
+A field audit found that a suite could have two-account server tests while never
+checking what happens to device data after sign-out. The missing check matters
+when accounts, device storage and a sync path are present: content left on a
+shared device can cross account boundaries.
+
+The report now looks for account sign-in and sign-out handlers, device stores,
+and a sync file that both uploads and reads a local store. It then checks for a
+client test that names two identities, switches or signs out, asserts, and
+touches the device. Server tests with bearer tokens do not count. The finding
+is high when a store holds user content and medium when it holds only
+credentials; its signals are grep-level and the finding does not change the
+score.
+
+*Closing test:* `test_fires_with_exact_finding_contract` verifies the finding;
+`test_client_account_switch_satisfies_the_check` and
+`test_without_client_storage_the_check_is_silent` are the two must-not-fire
+tests in `tests/test_account_switch_is_tested.py`.
+
+*Mutation:* with `_switches_accounts` accepting every client test, so a suite
+that never switches accounts reads as one that does, five tests fail, among
+them `test_fires_with_exact_finding_contract`; the must-not-fire pair still
+pass, which is why the closing test names both sides.
+
+### D240 — Closed: capped report lists hid findings from machine consumers (High)
+
+Found on 2026-12-04. Report lists were cut to their display lengths — 50 for
+function hotspots, 25 for largest files, duplicate blocks, near duplicates and
+dead code, and 100 for risk findings — and every machine consumer read the cut
+list. Code scanning therefore showed 57 alerts against 87 warnings, and past a
+cap a new finding was invisible to `--fail-on-new` and absent from a written
+baseline. `--fail-on-gate` was unaffected. The display surfaces also cut lists
+without saying so, while the silent-truncation risk pattern missed the
+comprehension form used by `report.py`.
+
+The report now keeps each list at display length and carries every row past a
+cap under the optional top-level `beyond_display_cap` key; largest files keep
+only warn/fail rows there. Machine consumers read the display rows and then the
+overflow, and displays say "Showing N of M" when they cut a list. The pattern
+matches the comprehension form; this repository's config overrides
+`risk_patterns`, so its self-audit does not run it.
+
+*Closing tests:* `test_machine_sarif_keeps_every_finding` and
+`test_machine_baseline_and_fail_on_new_keep_the_tail` in
+`tests/test_no_silent_truncation_machine.py`, beside
+`test_score_and_summary_match_current_golden`, which holds the score and
+summary to a golden taken before the fix; and
+`test_display_surfaces_disclose_each_bound` and
+`test_shipped_silent_truncation_pattern_only_flags_return_cuts` in
+`tests/test_no_silent_truncation_display.py`.
+
+*Mutation:* with the consumers reading the display lists, the SARIF/baseline
+tests fail 50 vs 60.
+
+### D241 — Closed: the security floor condition was checked by substring (Medium)
+
+Found on 2026-12-04 while reviewing the audit job's main-only install
+boundary. tests/test_ci_security_floor_installs_isolated.py checked that the
+step's if: mentioned both main and tags, so reversing the expression's
+operands still passed. The workflow's exact condition is a contract shared by
+the scanner-venv and install-floor steps; a substring check does not protect
+that contract.
+
+*Closing test:* test_main_only_condition_is_exact_and_shared in
+tests/test_ci_security_floor_installs_isolated.py. It records
+Covers existing behaviour: because today's workflow already has the exact
+condition and both steps share it.
+
+*Falsifier proof: not applicable — the workflow was already right and only its test was weak; the test carries its own mutation, which fails on every run.*
+
+*Mutation:* a temporary copy reversed the condition to
+startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main';
+the closing assertion failed on the exact main-only condition.
+
+### D242 — Closed: the scanner venv was not ordered before the security audit (Medium)
+
+Found on 2026-12-04 while reviewing the audit job's installation boundary.
+Nothing in the tests required the scanner-venv step to precede Security audit,
+so swapping those steps could run the audit before its pinned executables
+existed. The install-floor contract also requires the exact project extra set
+{dev}, not merely a subset of declared extras.
+
+*Closing test:* test_scanner_venv_precedes_security_audit_and_floor_uses_dev_only
+in tests/test_ci_security_floor_installs_isolated.py. It records
+Covers existing behaviour: because today's workflow already has the required
+order and exact extra set.
+
+*Falsifier proof: not applicable — the workflow was already right and only its test was weak; the test carries its own mutation, which fails on every run.*
+
+*Mutation:* a temporary copy swapped the scanner-venv and Security audit
+steps; the closing assertion failed on the required order.
+
+### D243 — Closed: numbered list items rendered as plain text in four documents (Low)
+
+Found on 2026-12-04 by reading the committed page
+docs/html/defects-from-a-field-audit-2026-11-24.html: items 1 and 2 were in an
+ol, while items 3 and 4 were plain lines folded into item 2's paragraph. The
+renderer ends a list, or continues a paragraph lazily, when a numbered line
+follows text without a blank line before it, so the line keeps its number as
+text. The same class held in docs/audit-v091-v170.md (a list straight after a
+paragraph) and in six prose lines in CHANGELOG.md and this register that
+wrapped onto a number ("exit" / "2."). The lists now open after a blank line;
+the prose is rewrapped so no line starts with a number.
+
+*Closing tests:* test_field_audit_detection_items_render_as_one_ordered_list
+and test_no_rendered_page_leaves_a_numbered_item_outside_its_list in
+tests/test_rendered_docs.py. The first requires each of the four steps to open
+its own li in the page's one ol; the second fails on any rendered line outside
+a code block that begins with a number and a full stop.
+
+*Mutation:* on the tree before the fix, the first test fails with "'If none is
+found,' rendered outside the ordered list" and the second lists ten orphaned
+lines across the four documents.
+
+### D244 — Closed: the push test selector missed committed changes (High)
+
+Found on 2026-12-05 by the audit of PR #330. tools/affected_tests.py read the
+changed files from `git diff --name-only <fork>` alone, which compares the
+fork with the working tree. At the push gate the change is already committed
+and the working tree matches HEAD, so the commits since the fork were found
+only by luck. A push whose files were all committed could select no tests and
+pass. The changed set is now the union of the commits since the fork and any
+uncommitted edits.
+
+*Closing test:*
+test_changed_since_includes_committed_change_when_worktree_matches_fork in
+tests/test_affected_tests.py.
+
+*Mutation:* on db79cea with only the tests copied in, the test fails.
+
+### D245 — Closed: the push test selector missed conftest fixtures and folder-listing tests (High)
+
+Found on 2026-12-05 by the same audit. A module imported only by a nested
+conftest.py reached no test, although every test below that conftest runs
+it as a fixture. A changed document under docs/ reached no test, although
+tests read the folder by name ("docs", "docs/…"). Both let a push skip the
+tests its change could break. A reached conftest.py now selects the tests
+below it, and a changed non-Python file selects the tests that name its top
+folder as a string.
+
+*Closing tests:*
+test_module_imported_by_nested_conftest_selects_tests_below_that_conftest
+and test_changed_document_selects_tests_that_list_the_docs_directory in
+tests/test_affected_tests.py.
+
+*Mutation:* on db79cea with only the tests copied in, both tests fail.
+
+### D246 — Closed: the account-switch check missed sync split across files and relative store imports (Medium)
+
+Found on 2026-12-05 by the same audit of D239's check. It counted sync only
+when one client file both read the device store and uploaded, so the usual
+layout, a store module and a separate sync module, was never flagged. A client
+test that imported the store by a relative path (`./store.js`) was not seen as
+touching the store. An upload now counts as sync once any client file reads
+the store, and a module name matches the file stem that ends a quoted import
+path.
+
+*Closing tests:*
+test_fires_when_store_read_and_upload_are_in_different_client_files and
+test_relative_store_import_in_client_test_touches_device_store in
+tests/test_account_switch_is_tested.py.
+
+*Mutation:* on db79cea with only the tests copied in, both tests fail.
+
+### D247 — Closed: the account-switch check read "author" as a credential store (Low)
+
+Found on 2026-12-05 by the same audit. The credential pattern matched `auth`
+inside any word, so a file about authors counted as an account handler and
+could raise the finding on a repository with no sign-in at all. `auth` now
+matches as a word or as authentication, authorization, authstate or
+authheader, and not when another letter follows.
+
+*Closing test:* test_author_is_not_classified_as_a_credential_store in
+tests/test_account_switch_is_tested.py.
+
+*Mutation:* on db79cea with only the tests copied in, the test fails.
+
+### D248 — Closed: the prompt dropped a focus list when only a row past its cap failed (Medium)
+
+Found on 2026-12-05 by the same audit of D240's display bounds. When every
+row inside a focus list's window passed and a row past the cap failed, the
+window was empty and the prompt printed nothing, neither the heading nor the
+"Showing N of M" line D240 requires. The failing row was hidden with no sign
+of the cut. The list now prints its heading and "Showing 0 of N".
+
+*Closing test:*
+test_prompt_keeps_large_file_section_when_only_hidden_row_fails in
+tests/test_no_silent_truncation_display.py.
+
+*Mutation:* on db79cea with only the tests copied in, the test fails.
+
 ## Disposition
+
+D244 through D248 closed on 2026-12-05, from the audit of PR #330: the push test selector missed committed changes, conftest fixtures and tests that list a folder, so a push could skip tests its change reached; the account-switch check missed sync split across files and relative store imports, and read "author" as a credential; and the prompt dropped a focus list when only a row past its cap failed.
+
+D241, D242 and D243 closed on 2026-12-04: an audit of a merged CI change found the security floor's main-only condition checked by substring and its install order unchecked, now pinned exactly with in-test mutations; and numbered items rendered as plain text in four documents, fixed at the source and guarded across every rendered page.
+
+D240 closed on 2026-12-04: capped report lists hid later findings from SARIF,
+baselines, `--fail-on-new` and scan history while displays gave no indication
+of the cut; `beyond_display_cap` now carries the rest, machine consumers read
+the complete lists, displays say "Showing N of M", and the risk pattern catches
+the comprehension form.
+
+D239 closed on 2026-12-04: the report identifies repositories with account handlers, device storage and sync but no client test that switches identities and checks device data; it does not move the score.
 
 D238 closed on 2026-11-25: Swift test files (`FooTests.swift`, and files in a `FooTests/` Xcode target) were counted as production, so a tested iOS app scored 0.0 on test presence; `is_test_path` now reads both conventions on `.swift` files only, and pairing is left as it was. It moves Swift corpus readings, so it rides the next recalibration.
 

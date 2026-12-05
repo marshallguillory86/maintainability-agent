@@ -227,43 +227,26 @@ def test_the_determinism_exceptions_are_exactly_the_disclosed_ones() -> None:
     )
 
 
-def test_the_history_window_is_disclosed_as_clock_relative() -> None:
-    """P1 is true within a run and false across days; it must say so.
+def _assert_history_section_uses_default() -> str:
+    from inspect import signature
 
-    `DEFAULT_SINCE` is a *relative* expression, resolved by git against
-    the wall clock at the moment the audit runs. So an unchanged tree
-    audited on two different days can report different churn, hotspot,
-    coupling and ownership rates -- no input changed, and the grade
-    moved. P1 promised "same tree, config, versions and history in, same
-    score out" and named three excepted fields, none of which is this.
-
-    The test above cannot catch it and neither can the runs at the top
-    of this file: they audit the same tree seconds apart, which is
-    exactly the interval over which a twelve-month window cannot shift.
-    A promise kept green by a check narrower than the promise -- the
-    fourth of that shape in this project -- so the disclosure is held to
-    the constant rather than to a sentence someone remembered to write.
-    """
-    import ast
-    import inspect
-
-    from maintainability_audit import history as history_module
     from maintainability_audit.history import DEFAULT_SINCE, history_section
 
-    # The *effective* window, not the constant. The first version of
-    # this compared the prose to `DEFAULT_SINCE` alone, so changing
-    # `history_section`'s default to "24 months ago" left the constant
-    # untouched, the test green, and the disclosure describing a window
-    # nothing used. An audit made exactly that change and walked past.
-    effective = inspect.signature(history_section).parameters["since"].default
+    effective = signature(history_section).parameters["since"].default
     assert effective == DEFAULT_SINCE, (
         f"history_section defaults to {effective!r} while the constant this "
         f"page is held to is {DEFAULT_SINCE!r}; the disclosure describes a "
         "window that is not the one being used"
     )
+    return DEFAULT_SINCE
 
-    # And the production call site must not override it, or the default
-    # above is not what a report actually gets.
+
+def _assert_report_uses_default_history_window() -> None:
+    import ast
+    import inspect
+
+    from maintainability_audit import history as history_module
+
     report_source = (
         Path(inspect.getsourcefile(history_module)).parent / "report.py"
     ).read_text(encoding="utf-8")
@@ -279,8 +262,10 @@ def test_the_history_window_is_disclosed_as_clock_relative() -> None:
                 "history_section, which is the window"
             )
 
-    assert "ago" in DEFAULT_SINCE, (
-        f"the history window {DEFAULT_SINCE!r} no longer reads as relative "
+
+def _assert_history_window_is_disclosed(default_since: str) -> None:
+    assert "ago" in default_since, (
+        f"the history window {default_since!r} no longer reads as relative "
         "to now; if it has become an absolute date, P1's disclosure below "
         "is the thing that is now wrong"
     )
@@ -293,11 +278,44 @@ def test_the_history_window_is_disclosed_as_clock_relative() -> None:
         "so a reader diffing two reports a week apart has been promised "
         "they will match"
     )
-    assert f"`{DEFAULT_SINCE}`" in text, (
-        f"the window is {DEFAULT_SINCE!r} and product-intent quotes a "
+    assert f"`{default_since}`" in text, (
+        f"the window is {default_since!r} and product-intent quotes a "
         "different one, so the disclosure describes a window that is not "
         "the one being used"
     )
+
+
+def test_the_history_window_is_disclosed_as_clock_relative() -> None:
+    """P1 is true within a run and false across days; it must say so.
+
+    Covers existing behaviour: split below the hotspot line by a refactor;
+    the assertions are the ones it had.
+
+    `DEFAULT_SINCE` is a *relative* expression, resolved by git against
+    the wall clock at the moment the audit runs. So an unchanged tree
+    audited on two different days can report different churn, hotspot,
+    coupling and ownership rates -- no input changed, and the grade
+    moved. P1 promised "same tree, config, versions and history in, same
+    score out" and named three excepted fields, none of which is this.
+
+    The test above cannot catch it and neither can the runs at the top
+    of this file: they audit the same tree seconds apart, which is
+    exactly the interval over which a twelve-month window cannot shift.
+    A promise kept green by a check narrower than the promise -- the
+    fourth of that shape in this project -- so the disclosure is held to
+    the constant rather than to a sentence someone remembered to write.
+    """
+    # The *effective* window, not the constant. The first version of
+    # this compared the prose to `DEFAULT_SINCE` alone, so changing
+    # `history_section`'s default to "24 months ago" left the constant
+    # untouched, the test green, and the disclosure describing a window
+    # nothing used. An audit made exactly that change and walked past.
+    default_since = _assert_history_section_uses_default()
+
+    # And the production call site must not override it, or the default
+    # above is not what a report actually gets.
+    _assert_report_uses_default_history_window()
+    _assert_history_window_is_disclosed(default_since)
 
 
 

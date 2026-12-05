@@ -44,6 +44,43 @@ def _decision_entries(headings: list[tuple[str, str]]) -> set[str]:
     return {ident for ident, title in headings if _DECISION in title}
 
 
+def _closed_entries(register: str) -> set[str]:
+    return {
+        ident
+        for ident, title in re.findall(r"^### (D\d+) — (.+)$", register, re.MULTILINE)
+        if "Closed" in title
+    }
+
+
+def _stale_open_claims_in_document(path: Path, closed: set[str]) -> list[str]:
+    stale: list[str] = []
+    paragraphs = re.split(r"\n\s*\n", _read(path))
+    for index, paragraph in enumerate(paragraphs):
+        # A stamp sits in the claim's own paragraph or directly
+        # beneath it — the latter being the form an ADR takes, where
+        # the decision text is history and must not be edited.
+        nearby = " ".join(paragraphs[index:index + 2]).lower()
+        if "amended" in nearby or "amendment" in nearby:
+            continue
+        for match in re.finditer(
+            r"(?:remains?|still|is)\s+open[^.]{0,60}?\b(D\d+)\b", paragraph,
+        ):
+            if match.group(1) in closed:
+                stale.append(f"{path.relative_to(ROOT)} calls {match.group(1)} open")
+    return stale
+
+
+def _stale_open_claims(register: str) -> list[str]:
+    closed = _closed_entries(register)
+    assert closed, "no closed entries to check against"
+    stale: list[str] = []
+    for path in sorted(ROOT.glob("docs/*.md")) + sorted(ROOT.glob("docs/help/*.md")):
+        if path.name == REGISTER.name:
+            continue
+        stale.extend(_stale_open_claims_in_document(path, closed))
+    return stale
+
+
 def test_a_decision_closure_states_the_decision_and_its_date() -> None:
     """Covers existing behaviour: no entry used this category before
     D136, so the loop below has nothing to walk at the base and passes
@@ -355,31 +392,7 @@ def test_no_document_says_a_register_entry_is_open_that_the_register_closed() ->
     ADR 011 now reads and how the register marks its own superseded
     clauses.
     """
-    register = _read(REGISTER)
-    closed = {
-        ident
-        for ident, title in re.findall(r"^### (D\d+) — (.+)$", register, re.MULTILINE)
-        if "Closed" in title
-    }
-    assert closed, "no closed entries to check against"
-
-    stale = []
-    for path in sorted(ROOT.glob("docs/*.md")) + sorted(ROOT.glob("docs/help/*.md")):
-        if path.name == REGISTER.name:
-            continue
-        paragraphs = re.split(r"\n\s*\n", _read(path))
-        for index, paragraph in enumerate(paragraphs):
-            # A stamp sits in the claim's own paragraph or directly
-            # beneath it — the latter being the form an ADR takes, where
-            # the decision text is history and must not be edited.
-            nearby = " ".join(paragraphs[index:index + 2]).lower()
-            if "amended" in nearby or "amendment" in nearby:
-                continue
-            for match in re.finditer(
-                r"(?:remains?|still|is)\s+open[^.]{0,60}?\b(D\d+)\b", paragraph,
-            ):
-                if match.group(1) in closed:
-                    stale.append(f"{path.relative_to(ROOT)} calls {match.group(1)} open")
+    stale = _stale_open_claims(_read(REGISTER))
 
     assert not stale, (
         "documents assert a register entry is open that the register records "

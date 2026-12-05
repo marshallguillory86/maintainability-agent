@@ -56,6 +56,7 @@ def _failing_everything(config: dict[str, Any]) -> dict[str, Any]:
 
 def _declaration_items(tmp_path: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, str]]:
     """Declaration items built through `build_report`, the production seam."""
+    from maintainability_audit._display_caps import complete
     from maintainability_audit.config import load_config
     from maintainability_audit.report import build_report
 
@@ -63,7 +64,9 @@ def _declaration_items(tmp_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
     report = build_report(_grammar_tree(tmp_path), config, run_analyzers=False)
     kinds = {
         (hotspot["path"], hotspot["name"], hotspot["start_line"]): hotspot["kind"]
-        for hotspot in report["function_hotspots"]
+        # Every hotspot, not the displayed fifty: the work order reads the
+        # complete list since D240, so its items reach past the cap.
+        for hotspot in complete(report, "function_hotspots")
     }
     items = [item for item in report["work_order"]
              if item["finding_class"] == "oversized-declaration"]

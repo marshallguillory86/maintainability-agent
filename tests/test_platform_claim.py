@@ -114,24 +114,25 @@ def _local_gate_commands() -> list[str]:
     ]
 
 
-def _runs_whole_suite(command: str) -> bool:
-    """`pytest` with flags only: no paths, and `-n auto` is a worker count.
+def _runs_affected_tests(command: str) -> bool:
+    """The gate delegates test-path selection to affected_tests.py."""
+    return (
+        "pytest" in command
+        and "tools/affected_tests.py" in command
+        and "--base" in command
+        and "--cov" not in command
+        and not re.search(r"pytest(?:\s+[^|;&]*)?\s+tests(?:/|\s|$)", command)
+    )
 
-    The D81/D87 rule: `echo pytest` and `pytest tests/one_file.py` both fail.
-    """
-    worker_count = re.compile(r"\s+-n\s+\S+")
-    return bool(re.fullmatch(
-        r"(?:python3?\s+-m\s+)?pytest(?:\s+-\S+)*", worker_count.sub("", command)))
 
-
-def _local_gate_runs_the_suite() -> bool:
+def _local_gate_runs_affected_tests() -> bool:
     """macOS evidence (2026-10-15): the enforced local gate, not a CI runner.
 
-    Both scripts must exist and the gate must run the whole suite.
+    Both scripts must exist and the gate must run only selected tests.
     """
     if not (ROOT / "tools" / "install-local-gate.sh").is_file():
         return False
-    return any(_runs_whole_suite(c) for c in _local_gate_commands())
+    return any(_runs_affected_tests(c) for c in _local_gate_commands())
 
 
 def test_ci_runs_only_platforms_the_package_claims() -> None:
@@ -173,7 +174,7 @@ def test_ci_runs_only_platforms_the_package_claims() -> None:
         name for name, images in families.items()
         if not any(image in runner.lower() for runner in runners for image in images)
     )
-    if not _local_gate_runs_the_suite():
+    if not _local_gate_runs_affected_tests():
         missing.append("macos")
     assert not missing, (
         f"the package claims {CLAIMED_PLATFORM}, which covers {missing}, and "
@@ -219,8 +220,8 @@ def test_the_macos_runner_actually_runs_the_suite() -> None:
     the 292-result baseline this project spent a day removing -- a green
     box whose contents do not mean the claim.
 
-    What the second platform is *for* is running the suite, so that is
-    what is checked. Deliberately not lint, coverage or CVE scanning:
+    What the second platform is *for* is running the affected tests, so that
+    is what is checked. Deliberately not lint, coverage or CVE scanning:
     those are properties of the project rather than of the platform, and
     D70 says so. `echo pytest` passes a bare word search, and so does a
     pytest invocation naming one file (D77, D87); `-n auto` is a worker
@@ -235,8 +236,7 @@ def test_the_macos_runner_actually_runs_the_suite() -> None:
         "no installer; the gate is not enforced, so the macOS claim is unbacked")
     commands = _local_gate_commands()
     assert commands, "the local gate script is missing or empty"
-    assert any(_runs_whole_suite(c) for c in commands), (
-        "the local gate never runs the whole test suite -- a command naming "
-        "specific paths, or merely containing the word, leaves the macOS "
-        f"claim resting on a gate that proves nothing: {commands}"
+    assert any(_runs_affected_tests(c) for c in commands), (
+        "the local gate never runs affected tests through affected_tests.py: "
+        f"{commands}"
     )

@@ -183,30 +183,42 @@ def _analyzer_row(path: Path, config: dict) -> tuple[dict | None, dict | None, d
     return (
         analyzer_pressures(analysis.measurements, thresholds),
         analyzer_production_pressures(analysis.measurements, thresholds),
-        {
-            "tools": sorted(item.slug for item in analysis.coverage if item.contributed),
-            # Which version of each tool produced this row. Determinism is
-            # only promised against pinned analyzer versions, so a corpus
-            # measured half on lizard 1.23 and half on 1.24 is not one
-            # corpus — and without this field nobody could tell.
-            "versions": {
-                item.slug: item.version
-                for item in analysis.coverage
-                if item.contributed and item.version
-            },
-            "unexamined": analysis.gaps(),
-            "single_source": analysis.single_source_concerns(),
-            # A tool that applied and measured nothing, and why. Without it
-            # a row that lost radon to a timeout looked like one radon never
-            # applied to, so the corpus moved with the machine unrecorded
-            # (#312). Not installed or not applicable is not a loss.
-            "did_not_contribute": {
-                item.slug: "parse-error" if item.parse_error else item.outcome
-                for item in sorted(analysis.coverage, key=lambda item: item.slug)
-                if not item.contributed and item.outcome in _LOST_OUTCOMES
-            },
-        },
+        _coverage_record(analysis),
     )
+
+
+def _coverage_record(analysis) -> dict:
+    """Which tools measured the row, at which versions, and which were lost."""
+    return {
+        "tools": sorted(item.slug for item in analysis.coverage if item.contributed),
+        # Which version of each tool produced this row. Determinism is
+        # only promised against pinned analyzer versions, so a corpus
+        # measured half on lizard 1.23 and half on 1.24 is not one
+        # corpus — and without this field nobody could tell.
+        "versions": _contributing_versions(analysis.coverage),
+        "unexamined": analysis.gaps(),
+        "single_source": analysis.single_source_concerns(),
+        "did_not_contribute": _lost_tools(analysis.coverage),
+    }
+
+
+def _contributing_versions(coverage) -> dict[str, str]:
+    """The version of every contributing tool that reported one."""
+    return {item.slug: item.version for item in coverage if item.contributed and item.version}
+
+
+def _lost_tools(coverage) -> dict[str, str]:
+    """A tool that applied and measured nothing, and why.
+
+    Without it a row that lost radon to a timeout looked like one radon
+    never applied to, so the corpus moved with the machine unrecorded
+    (#312). Not installed or not applicable is not a loss.
+    """
+    return {
+        item.slug: "parse-error" if item.parse_error else item.outcome
+        for item in sorted(coverage, key=lambda item: item.slug)
+        if not item.contributed and item.outcome in _LOST_OUTCOMES
+    }
 
 
 _LOST_OUTCOMES = frozenset({"ran", "timed-out", "failed", "not-working"})
@@ -295,11 +307,20 @@ MEASUREMENT_PATH = (
     "_bands", "_banner", "_catalog", "_config_defaults", "_criteria_scope",
     "_finding_match", "_operator_reads", "_ratio_adapters", "_runner",
     "_stored_grants", "_user_config", "_walk", "_xml", "config", "evidence", "git_tools",
+    # Split from `_metrics_types` at the size line; it decides which files
+    # are tests and which suffixes are source, so it moves measurements.
+    "_source_kinds",
 )
 
 #: Reachable from the list above and deliberately not in it, each with the
 #: reason it cannot move a stored row.
 NOT_FINGERPRINTED: dict[str, str] = {
+    "_display_caps": (
+        "decides how many rows of each report list are shown and keeps the "
+        "rest beside them (D240); scores are computed before any cut, "
+        "calibration reads no report list, and "
+        "`test_score_and_summary_match_current_golden` holds the score fixed"
+    ),
     "_pipeline_results": (
         "reads SARIF files the developer's own pipeline wrote (Decision 17); "
         "it adds coverage rows and listed findings and no measurement, and the "

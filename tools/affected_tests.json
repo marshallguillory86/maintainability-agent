@@ -1,0 +1,9 @@
+{
+  "pipeline": [
+    "pyproject.toml",
+    "tools/local-gate.sh",
+    "tools/affected_tests.py",
+    "tools/affected_tests.json"
+  ],
+  "code_dirs": ["src", "tools", "tests"]
+}

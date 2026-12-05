@@ -259,6 +259,41 @@ def _no_analyzers(**extra: object) -> dict[str, object]:
     return {"analyzers": {"deny_tools": [tool["slug"] for tool in pool], **extra}}
 
 
+def _emitted_concepts() -> set[str]:
+    """Return every concept currently emitted by adapters or declarations."""
+    from maintainability_audit._generic import DECLARED
+    from maintainability_audit._tool_adapters import ADAPTERS
+
+    emitted = {concept for factory in ADAPTERS.values()
+               for concept in factory().concepts}
+    emitted |= {concern for spec in DECLARED.values() for concern in spec.concerns}
+    return emitted
+
+
+def _built_in_concepts_claimed_unique() -> set[str]:
+    """Return built-in concepts whose notes claim no adapter emits them."""
+    from maintainability_audit._built_ins import BUILT_IN_SOURCES
+
+    return {
+        concept
+        for _, concepts, note in BUILT_IN_SOURCES
+        for concept in concepts
+        if "no adapter emits" in note
+    }
+
+
+def _built_in_concepts_claimed_shared() -> set[str]:
+    """Return built-in concepts whose notes name external equivalents."""
+    from maintainability_audit._built_ins import BUILT_IN_SOURCES
+
+    return {
+        concept
+        for _, concepts, note in BUILT_IN_SOURCES
+        for concept in concepts
+        if "no adapter emits" not in note and "config" not in note
+    }
+
+
 def test_the_built_in_detectors_appear_in_the_coverage_record(tmp_path: Path) -> None:
     """A reader asking what examined this code is owed the whole answer.
 
@@ -307,20 +342,8 @@ def test_no_built_in_claims_to_be_unique_when_an_adapter_exists() -> None:
     one particular day; the day an adapter for churn or file_lines lands,
     the note becomes false and nothing else would notice.
     """
-    from maintainability_audit._built_ins import BUILT_IN_SOURCES
-    from maintainability_audit._generic import DECLARED
-    from maintainability_audit._tool_adapters import ADAPTERS
-
-    emitted = {concept for factory in ADAPTERS.values()
-               for concept in factory().concepts}
-    emitted |= {concern for spec in DECLARED.values() for concern in spec.concerns}
-
-    claimed_unique = {
-        concept
-        for _, concepts, note in BUILT_IN_SOURCES
-        for concept in concepts
-        if "no adapter emits" in note
-    }
+    emitted = _emitted_concepts()
+    claimed_unique = _built_in_concepts_claimed_unique()
     assert claimed_unique and not claimed_unique & emitted, (
         f"an adapter now emits {sorted(claimed_unique & emitted)}; the built-in's "
         "note claims nothing external does"
@@ -328,12 +351,7 @@ def test_no_built_in_claims_to_be_unique_when_an_adapter_exists() -> None:
 
     # And the converse: a built-in that names its external equivalents
     # must actually have them, or the demotion is on paper only.
-    shared = {
-        concept
-        for _, concepts, note in BUILT_IN_SOURCES
-        for concept in concepts
-        if "no adapter emits" not in note and "config" not in note
-    }
+    shared = _built_in_concepts_claimed_shared()
     assert shared <= emitted, f"claimed covered but nothing emits {sorted(shared - emitted)}"
 
 

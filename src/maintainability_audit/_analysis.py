@@ -19,13 +19,13 @@ clean result.
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from ._adapters import (
+    Exclusions,
     Extraction,
     apply_staleness,
     exclusions_for,
@@ -41,7 +41,7 @@ from ._metrics_types import KNOWN_SOURCE_SUFFIXES, Finding, Measurement
 from ._runner import Outcome, Probe, ToolResult, run
 from ._selection import Selected, select_runnable
 from .config import acquisition_permitted
-from .git_tools import GitCommandFailed, probe_git, run_git
+from .git_tools import changed_tracked_paths, tracked_state
 
 #: Sources outside this package: an analyzer it ran, or a file the
 #: developer's own pipeline wrote (Decision 17). Built-ins are not here.
@@ -300,19 +300,43 @@ def analyze(root: Path, config: dict[str, Any], probe: Probe | None = None) -> A
     # repository config cannot set a per-analyzer wall clock long enough
     # to stall the host (the crafted-config DoS family D40).
     timeout = int(settings["timeout_seconds"])
-    # The same exclusions the built-in scan honours. Without them every
-    # analyzer walks .venv and node_modules and reports vendored code as
-    # the user's: vulture returned 517 dead-code findings here, all 517
-    # inside .venv.
-    # `exclude_patterns` is what the operator configured, which is a
-    # different question from whose code this is. A vendored tree nobody
-    # listed is dropped by the score and was walked by every analyzer,
-    # with the findings attributed to the user. `inventory.exclusions()`
-    # below closes that.
-    # What languages are actually here. Without this, six Python-only
-    # tools ran over a single C file, produced nothing between them, and
-    # the coverage section reported documentation, style, types and
-    # dead-code as *examined* — a tool with no input examining a concern.
+    inventory, excludes = _survey(root, config, analysis)
+
+    # D15: the runnable set is composed here, from the language
+    # inventory and the concern-filtered pool — not resolved whole and
+    # marked inapplicable afterwards. A tool the inventory rules out is
+    # never in the set that gets probed or spawned; it survives as
+    # stated evidence instead.
+    runnable, deselected = select_runnable(
+        pool, root, inventory, excludes,
+        class_dirs=tuple(settings.get("class_dirs") or ()))
+    analysis.coverage.extend(_deselected_row(fact) for fact in deselected)
+    for selected in runnable:
+        analysis.coverage.append(_cover_one(
+            selected, root, probe, timeout, analysis, excludes, inventory))
+
+    analysis.coverage.extend(built_in_coverage())
+    analysis.coverage.sort(key=lambda item: (item.tier != "built-in", item.slug))
+    return analysis
+
+
+def _survey(root: Path, config: dict[str, Any], analysis: Analysis) -> tuple[Any, Exclusions]:
+    """What is in the tree, what no analyzer may read, and which languages were scored.
+
+    The same exclusions the built-in scan honours. Without them every
+    analyzer walks .venv and node_modules and reports vendored code as
+    the user's: vulture returned 517 dead-code findings here, all 517
+    inside .venv. `exclude_patterns` is what the operator configured,
+    which is a different question from whose code this is. A vendored
+    tree nobody listed is dropped by the score and was walked by every
+    analyzer, with the findings attributed to the user;
+    `inventory.exclusions()` closes that.
+
+    What languages are actually here. Without this, six Python-only
+    tools ran over a single C file, produced nothing between them, and
+    the coverage section reported documentation, style, types and
+    dead-code as *examined* — a tool with no input examining a concern.
+    """
     # Before any probe: a fetch during the availability check is the
     # same unconfigured fetch as one during analysis.
     # The user tier, not the merged config: a repository always beats a
@@ -330,32 +354,18 @@ def analyze(root: Path, config: dict[str, Any], probe: Probe | None = None) -> A
         name for name in analysis.languages
         if any(KNOWN_SOURCE_SUFFIXES.get(suffix) == name for suffix in included)
     )
+    return inventory, excludes
 
-    # D15: the runnable set is composed here, from the language
-    # inventory and the concern-filtered pool — not resolved whole and
-    # marked inapplicable afterwards. A tool the inventory rules out is
-    # never in the set that gets probed or spawned; it survives as
-    # stated evidence instead.
-    runnable, deselected = select_runnable(
-        pool, root, inventory, excludes,
-        class_dirs=tuple(settings.get("class_dirs") or ()))
-    analysis.coverage.extend(
-        ToolCoverage(
-            slug=fact.slug,
-            outcome=_deselected_outcome(fact.reason),
-            detail=fact.detail,
-            concepts=fact.concepts, languages=fact.languages,
-            inventory_filtered=fact.reason == "inventory",
-        )
-        for fact in deselected
+
+def _deselected_row(fact: Any) -> ToolCoverage:
+    """The coverage row for a tool selection declined to run, kept as evidence."""
+    return ToolCoverage(
+        slug=fact.slug,
+        outcome=_deselected_outcome(fact.reason),
+        detail=fact.detail,
+        concepts=fact.concepts, languages=fact.languages,
+        inventory_filtered=fact.reason == "inventory",
     )
-    for selected in runnable:
-        analysis.coverage.append(_cover_one(
-            selected, root, probe, timeout, analysis, excludes, inventory))
-
-    analysis.coverage.extend(built_in_coverage())
-    analysis.coverage.sort(key=lambda item: (item.tier != "built-in", item.slug))
-    return analysis
 
 
 class RepositoryModifiedError(Exception):
@@ -366,33 +376,6 @@ class RepositoryModifiedError(Exception):
     an audited repository on 2026-10-14) fails the audit loudly rather than handing back
     a grade for code that is no longer what was audited.
     """
-
-
-def _tracked_state(root: Path) -> dict[str, str] | None:
-    """Each tracked file that differs from HEAD, by a hash of its diff.
-
-    None when `root` is not a git work tree: there is nothing to compare
-    against, so nothing is claimed.
-    """
-    if not probe_git(["rev-parse", "--is-inside-work-tree"], root):
-        return None
-    try:
-        diff = run_git(["diff", "HEAD", "--no-ext-diff", "--binary"], root, strip=False)
-    except GitCommandFailed:
-        return None
-    state: dict[str, str] = {}
-    for block in diff.split("\ndiff --git "):
-        if not block.strip():
-            continue
-        header = block.split("\n", 1)[0].removeprefix("diff --git ")
-        name = header.split(" b/", 1)[-1]
-        state[name] = hashlib.sha256(block.encode("utf-8", "replace")).hexdigest()
-    return state
-
-
-def _changed_paths(before: dict[str, str], after: dict[str, str]) -> list[str]:
-    return sorted(path for path in set(before) | set(after)
-                  if before.get(path) != after.get(path))
 
 
 def _run_one(root: Path, adapter: Any, probe: Probe, timeout: int,
@@ -457,17 +440,8 @@ def _attempt(root: Path, adapter: Any, probe: Probe, timeout: int,
         # with no bytecode is "build first" whether or not SpotBugs is
         # installed (ADR 012), and spawning would turn "nothing to
         # examine" into a CLI usage error (PMD exits 2 with no --dir;
-        # audit M on 549fcad). An adapter may state its own reason and
-        # a non-install remedy.
-        return ToolCoverage(
-            slug=adapter.slug, outcome="not-applicable",
-            concepts=tuple(adapter.concepts),
-            detail=getattr(
-                adapter, "missing_targets_detail",
-                "no files this adapter reads survive the exclusions",
-            ),
-            remedy=getattr(adapter, "missing_targets_remedy", None),
-        )
+        # audit M on 549fcad).
+        return _no_targets(adapter)
 
     available = probe.check(adapter.slug, adapter.version_argv())
     # A tool whose CLI has no version flag is still a tool. Falling back to
@@ -497,7 +471,25 @@ def _attempt(root: Path, adapter: Any, probe: Probe, timeout: int,
                 "add one to have its findings reported"
             ),
         )
+    return _ran(root, adapter, recorded, timeout, analysis, excludes, inventory)
 
+
+def _no_targets(adapter: Any) -> ToolCoverage:
+    """The row for an adapter with nothing to read; it may state its own reason and remedy."""
+    return ToolCoverage(
+        slug=adapter.slug, outcome="not-applicable",
+        concepts=tuple(adapter.concepts),
+        detail=getattr(
+            adapter, "missing_targets_detail",
+            "no files this adapter reads survive the exclusions",
+        ),
+        remedy=getattr(adapter, "missing_targets_remedy", None),
+    )
+
+
+def _ran(root: Path, adapter: Any, recorded: str | None, timeout: int,
+         analysis: Analysis, excludes: Sequence[str], inventory: Any) -> ToolCoverage:
+    """Run a usable, configured tool, collect what it said, and record the row."""
     result, parsed = _run_batches(adapter, root, excludes, timeout)
     result = _silent_failure(adapter.slug, result, parsed)
     # Filtered before the counts are taken, not after. Recording 48
@@ -542,16 +534,16 @@ def _run_batches(adapter: Any, root: Path, excludes: Sequence[str],
     invocations = planned(root, excludes) if planned else [adapter.invocation(root, excludes=excludes)]
     results: list[ToolResult] = []
     parsed: list[Extraction] = []
-    before = _tracked_state(root)
+    before = tracked_state(root)
     for invocation in invocations:
         result = run(adapter.slug, invocation, timeout_seconds=timeout)
         results.append(result)
         parsed.append(adapter.parse(result))
         if not result.usable:
             break
-    after = _tracked_state(root) if before is not None else None
+    after = tracked_state(root) if before is not None else None
     if before is not None and after is not None and after != before:
-        changed = _changed_paths(before, after)
+        changed = changed_tracked_paths(before, after)
         raise RepositoryModifiedError(
             f"{adapter.slug} modified the audited repository: {', '.join(changed)}. "
             "The audit never edits source; restore these files and report the adapter.")

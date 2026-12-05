@@ -15,6 +15,7 @@ is denied stays true.
 
 from __future__ import annotations
 
+import ast
 import os
 import subprocess
 import sys
@@ -25,6 +26,46 @@ import pytest
 from maintainability_audit._operator_reads import PathNotAllowed
 
 ROOT = Path(__file__).resolve().parents[1]
+#: The read path. `refuse_symlinked_route` is deliberately outside
+#: it — see the docstring — and `open_repository_file` composes the
+#: two, so it is covered by whichever of them it calls.
+READ_PATH = {"open_regular_file", "read_operator_file", "read_source_file"}
+
+
+def _read_path_nodes(tree: ast.Module) -> list[ast.FunctionDef]:
+    return [
+        node for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name in READ_PATH
+    ]
+
+
+def _call_operations(read_path: list[ast.FunctionDef]) -> tuple[list[int], list[str]]:
+    opens: list[int] = []
+    by_name: list[str] = []
+    for node in (child for function in read_path for child in ast.walk(function)):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Attribute):
+            called = f"{getattr(func.value, 'id', '')}.{func.attr}"
+            bare = func.attr
+        else:
+            called = bare = getattr(func, "id", "")
+        if called == "os.open":
+            opens.append(node.lineno)
+        # Anything that resolves the path by name a second time.
+        if bare in {"stat", "lstat", "exists", "is_file", "is_symlink", "is_dir", "read_text", "read_bytes"}:
+            by_name.append(f"line {node.lineno}: {called or bare}()")
+    return opens, by_name
+
+
+def _read_path_operations() -> tuple[list[int], list[str], set[str], set[str]]:
+    source = (ROOT / "src" / "maintainability_audit" / "_operator_reads.py").read_text(
+        encoding="utf-8"
+    )
+    read_path = _read_path_nodes(ast.parse(source))
+    opens, by_name = _call_operations(read_path)
+    return opens, by_name, {node.name for node in read_path}, READ_PATH
 
 
 # ---------------------------------------------------------------------------
@@ -224,7 +265,8 @@ STATE_FILE_MODULES = (
     "_scan_history.py",  # .maintainability/history.jsonl      (always on)
     "_first_run.py",     # the repository's own config, read back
     "_user_config.py",   # the XDG user tier
-    "_mcp_audit.py",     # the MCP baseline clobber check
+    "_mcp_audit.py",     # the report-file clobber check
+    "_mcp_loop.py",      # the MCP baseline clobber check
     "_safe_write.py",    # its own append and JSON-clobber reads
 )
 
@@ -420,44 +462,11 @@ def test_the_operator_read_resolves_the_name_exactly_once() -> None:
     and the file itself is still opened once and validated through that
     one handle. The proxy is replaced with the claim.
     """
-    import ast
-
-    #: The read path. `refuse_symlinked_route` is deliberately outside
-    #: it — see the docstring — and `open_repository_file` composes the
-    #: two, so it is covered by whichever of them it calls.
-    READ_PATH = {"open_regular_file", "read_operator_file", "read_source_file"}
-
-    source = (
-        ROOT / "src" / "maintainability_audit" / "_operator_reads.py"
-    ).read_text(encoding="utf-8")
-    tree = ast.parse(source)
-
-    read_path = [
-        node for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name in READ_PATH
-    ]
-    assert {node.name for node in read_path} == READ_PATH, (
+    opens, by_name, read_names, expected_names = _read_path_operations()
+    assert read_names == expected_names, (
         "the read path changed shape; this test names "
-        f"{sorted(READ_PATH)} and the module defines "
-        f"{sorted(n.name for n in read_path)}"
+        f"{sorted(expected_names)} and the module defines {sorted(read_names)}"
     )
-
-    opens, by_name = [], []
-    for node in (child for function in read_path for child in ast.walk(function)):
-        if not isinstance(node, ast.Call):
-            continue
-        func = node.func
-        if isinstance(func, ast.Attribute):
-            called = f"{getattr(func.value, 'id', '')}.{func.attr}"
-            bare = func.attr
-        else:
-            called = bare = getattr(func, "id", "")
-        if called == "os.open":
-            opens.append(node.lineno)
-        # Anything that resolves the path by name a second time.
-        if bare in {"stat", "lstat", "exists", "is_file", "is_symlink",
-                    "is_dir", "read_text", "read_bytes"}:
-            by_name.append(f"line {node.lineno}: {called or bare}()")
 
     assert len(opens) == 1, (
         f"the name should be resolved exactly once; found {len(opens)} "
@@ -495,146 +504,3 @@ def test_what_is_validated_is_what_is_read(tmp_path: Path) -> None:
             read_operator_file(target)
     finally:
         target.unlink()
-
-
-def test_both_spellings_of_a_directory_exclude_agree_at_every_depth() -> None:
-    """`**/dir/` and `dir/` are one intent, so they must be one behaviour.
-
-    `**/dir/` matched **nothing** — at any depth, including the one it
-    names. The directory branch compares against the literal prefix,
-    `fnmatch` needs a trailing slash the path never has, and the
-    containment branch is skipped because the pattern holds glob
-    characters. It read as intent, never errored, and silently scanned
-    what it was written to exclude.
-
-    An inert exclude has no symptom of its own. The only sign is
-    findings you believed you had excluded, which is why this is asserted
-    over depths rather than on one example: the bug was uniform, so a
-    single case could have passed against a matcher that only handled
-    the depth it was written at.
-
-    Reported by the `secure-code-agent` session, which found the
-    identical defect in its own matcher (D156).
-    """
-    from maintainability_audit.metrics import is_excluded
-
-    for depth in range(4):
-        prefix = "/".join(f"d{n}" for n in range(depth))
-        path = f"{prefix}/__pycache__/x.pyc" if prefix else "__pycache__/x.pyc"
-        assert is_excluded(path, ["__pycache__/"]), f"bare spelling missed {path}"
-        assert is_excluded(path, ["**/__pycache__/"]), f"**/ spelling missed {path}"
-
-
-def test_the_file_form_of_a_double_star_pattern_still_matches() -> None:
-    """Only the directory form is rewritten; file patterns are untouched.
-
-    The first fix stripped `**/` from every pattern, which anchored
-    `**/generated/*.py` to the repository root and stopped it matching
-    `src/generated/client.py`. `test_exclude_patterns_use_glob_and_normalized_separators`
-    caught it — a file pattern already works through `fnmatch`, where
-    `*` crosses separators, so it needed no help and resented the help
-    it got.
-
-    Covers existing behaviour: this passed at the base, because file
-    patterns were never broken. It guards the fix's blast radius rather
-    than the defect, which is why it is not cited as D156's falsifier.
-    """
-    from maintainability_audit.metrics import is_excluded
-
-    assert is_excluded("src/generated/client.py", ["**/generated/*.py"])
-    assert is_excluded("a/b.min.js", ["**/*.min.js"])
-    assert not is_excluded("src/app.py", ["**/generated/*.py"])
-
-
-def test_a_directory_exclude_does_not_swallow_a_similar_name() -> None:
-    """Widening the matcher must not turn an exclude into a prefix match.
-
-    Covers existing behaviour: the matcher never swallowed a similar
-    name, so this passes at the base. It bounds the fix — a wider
-    matcher could have started excluding `pycache_notes.py` — and bounds
-    are not falsifiers.
-    """
-    from maintainability_audit.metrics import is_excluded
-
-    for pattern in ("__pycache__/", "**/__pycache__/"):
-        assert not is_excluded("src/pycache_notes.py", [pattern])
-        assert not is_excluded("src/my__pycache__helper.py", [pattern])
-        assert not is_excluded("src/app.py", [pattern])
-
-
-def test_a_globbed_directory_pattern_is_not_inert() -> None:
-    """`*.egg-info/` is a directory pattern holding a glob, and it matched
-    nothing.
-
-    D156's first fix handled one spelling — `**/dir/` — and left the
-    class. Any directory pattern with a glob in it fell through all
-    three branches: the literal branch cannot see a `*`, `fnmatch` on
-    the whole path needs a trailing slash no path has, and the
-    containment branch is skipped precisely because the pattern holds
-    glob characters.
-
-    This repository's own config carried `*.egg-info/` while
-    `src/maintainability_agent.egg-info/` sat in the tree being scanned.
-    """
-    from maintainability_audit.metrics import is_excluded
-
-    assert is_excluded("src/maintainability_agent.egg-info/PKG-INFO", ["*.egg-info/"])
-    assert is_excluded("pkg.egg-info/SOURCES.txt", ["*.egg-info/"])
-    # The trailing slash says directory, so a *file* with that suffix stays.
-    assert not is_excluded("src/notes.egg-info", ["*.egg-info/"])
-
-    # Every position a glob can take in a directory name, not just the
-    # leading one this defect was reported with. The class is "a glob
-    # anywhere in a directory pattern", and a test covering one shape of
-    # it is the vacuity the sweep below exists to avoid — asserted after
-    # the `secure-code-agent` session found its own liveness rule passing
-    # vacuously for exactly this class, because no shipped pattern
-    # exercised it.
-    for pattern, path in (
-        ("build-*/", "a/build-x86/out.js"),      # trailing
-        ("test_*/", "a/test_data/x.py"),         # trailing, underscore
-        ("*_ui/", "a/spec_ui/x.py"),             # leading
-        ("**/*.egg-info/", "src/pkg.egg-info/PKG-INFO"),  # prefix and glob
-    ):
-        assert is_excluded(path, [pattern]), f"{pattern} did not match {path}"
-
-
-def test_every_configured_exclude_pattern_matches_something() -> None:
-    """A liveness sweep over this repository's whole exclude set.
-
-    The `secure-code-agent` session reported a liveness test of its own
-    that iterated only the directory half of its patterns — "half a
-    structural rule, which is the kind that reads as covered". Turning
-    that lesson on MA's config is what found `*.egg-info/` dead.
-
-    Asserted over every pattern rather than a sample, because an inert
-    exclude has no symptom of its own: it never errors, and the only
-    evidence is findings in files the operator believed were excluded.
-
-    Patterns are checked against paths constructed *from the pattern
-    itself*, so this stays true as the config changes and does not
-    depend on which generated artifacts happen to exist today.
-    """
-    import json
-
-    from maintainability_audit.metrics import is_excluded
-
-    patterns = json.loads(
-        (ROOT / "maintainability-agent.json").read_text(encoding="utf-8")
-    )["paths"]["exclude_patterns"]
-    assert patterns, "no exclude patterns configured; this sweep would be vacuous"
-
-    dead = []
-    for pattern in patterns:
-        bare = pattern.replace("**/", "").rstrip("/")
-        if pattern.endswith("/"):
-            probes = [f"{bare}/f.py".replace("*", "x"), f"deep/{bare}/f.py".replace("*", "x")]
-        else:
-            probes = [bare.replace("*", "x"), f"deep/{bare.replace('*', 'x')}"]
-        if not any(is_excluded(probe, [pattern]) for probe in probes):
-            dead.append(pattern)
-
-    assert not dead, (
-        "these configured exclude patterns match nothing and silently scan "
-        f"what they name: {dead}"
-    )

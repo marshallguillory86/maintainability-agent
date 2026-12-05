@@ -66,6 +66,7 @@ committed failure: *a claim outrunning its evidence tier*, here by silence
 rather than by assertion.
 
 **Recommendation.** Two changes, one now and one planned.
+
 1. Name the limit where the number is read: the report's reference section
    and `docs/standard.md` should state that references derive from a
    JS/TS/Python corpus and that Java, C, C++, C# and Fortran are scored

@@ -155,25 +155,27 @@ VERIFIED_EXTRA_LANGUAGES: dict[str, tuple[str, ...]] = {
     "lizard": ("fortran", "kotlin"),
 }
 
+#: Emitted in the order written, never sorted: where it matters the concern
+#: leads (pmd, checkstyle), and the shipped catalog is this order exactly.
 VERIFIED_MEASURES: dict[str, tuple[str, ...]] = {
-    "lizard":      ("complexity", "structure", "metrics", "duplication"),
+    "lizard":      ("complexity", "duplication", "metrics", "structure"),
     "radon":       ("complexity", "metrics"),
-    "ruff":        ("style", "complexity", "dead-code"),
+    "ruff":        ("complexity", "dead-code", "style"),
     # Not "types": fortitude checks that things are *declared*
     # (`implicit none`, `intent`, kind parameters), which a reader
     # would take for type-checking. Nothing type-checks Fortran here.
-    "fortitude":   ("style", "dead-code"),
+    "fortitude":   ("dead-code", "style"),
     "jscpd":       ("duplication",),
     "pylint":      ("structure", "style"),
     "mypy":        ("types",),
-    "flake8":      ("style", "complexity"),
+    "flake8":      ("complexity", "style"),
     "vulture":     ("dead-code",),
-    "eslint":      ("style", "complexity", "structure"),
+    "eslint":      ("complexity", "structure", "style"),
     "complexipy":  ("complexity",),
     "interrogate": ("documentation",),
     "pydocstyle":  ("documentation", "style"),
     "cohesion":    ("structure",),
-    "multimetric": ("metrics", "complexity", "documentation"),
+    "multimetric": ("complexity", "documentation", "metrics"),
     # The concern first ("complexity" is what `decide()` intersects with
     # a configured concern pool), then the concepts it is served by — a
     # concepts-only tuple dropped PMD from a complexity-only pool
@@ -181,7 +183,7 @@ VERIFIED_MEASURES: dict[str, tuple[str, ...]] = {
     "pmd":         ("complexity", "cognitive_complexity", "cyclomatic_complexity"),
     "checkstyle":  ("style", "documentation"),
     "spotbugs":    ("style",),
-    "cloc": ("metrics", "documentation"),
+    "cloc":        ("documentation", "metrics"),
     "wily":        ("metrics",),
 }
 
@@ -262,51 +264,79 @@ def load(source: Path) -> list[dict[str, Any]]:
     return out
 
 
-def _entry(record: dict[str, Any]) -> dict[str, Any]:
-    """One catalog row, from one source record.
-
-    Split out of ``build`` when the audit put that function at complexity
-    22 against a limit of 15. Row construction and the counting pass were
-    two jobs sharing a loop.
-    """
+def _languages(record: dict[str, Any]) -> list[str]:
+    """Languages from the record's tags, plus any this project ran the tool on."""
     tags = set(record.get("tags") or [])
-    slug_for_languages = record["_slug"]
-    languages = sorted(
+    return sorted(
         (tags & LANGUAGE_TAGS)
-        | set(VERIFIED_EXTRA_LANGUAGES.get(slug_for_languages, ()))
+        | set(VERIFIED_EXTRA_LANGUAGES.get(record["_slug"], ()))
     )
-    concerns = sorted(tags - LANGUAGE_TAGS)
-    slug = record["_slug"]
-    verified = VERIFIED_LICENSES.get(slug)
+
+
+def _free_tier(record: dict[str, Any]) -> bool:
+    """Whether the tool has a free or OSS plan.
+
+    A proprietary tool with a free or OSS plan is a different policy
+    question from one that is paid-only.
+    """
+    plans = record.get("plans") if isinstance(record.get("plans"), dict) else {}
+    return bool(plans.get("free") or plans.get("oss"))
+
+
+def _license_fields(record: dict[str, Any]) -> dict[str, Any]:
+    """The license columns of one row, preferring a locally verified license."""
+    verified = VERIFIED_LICENSES.get(record["_slug"])
     status, license_name = normalize_license(
         verified[0] if verified else record.get("license")
     )
-
-    # A proprietary tool with a free or OSS plan is a different policy
-    # question from one that is paid-only.
-    plans = record.get("plans") if isinstance(record.get("plans"), dict) else {}
-    free_tier = bool(plans.get("free") or plans.get("oss"))
+    free_tier = _free_tier(record)
     license_class = classify_license(license_name, status)
     if license_class == "proprietary" and free_tier:
         license_class = "proprietary-free-tier"
-
     return {
-        "slug": slug,
-        "name": record.get("name", slug),
         "license": license_name,
         "license_status": status,
         "license_class": license_class,
         "license_evidence": verified[1] if verified else "upstream catalog",
         "free_tier": free_tier,
+    }
+
+
+def _project_fields(slug: str) -> dict[str, Any]:
+    """The columns that are this project's own claims, not the source's."""
+    return {
+        "measures": list(VERIFIED_MEASURES.get(slug, ())),
+        "tier": VERIFIED_TIERS.get(slug, "all"),
+        "adapter": "implemented" if slug in IMPLEMENTED_ADAPTERS else "none",
+    }
+
+
+def _entry(record: dict[str, Any]) -> dict[str, Any]:
+    """One catalog row, from one source record.
+
+    Split out of ``build`` when the audit put that function at complexity
+    22 against a limit of 15. Row construction and the counting pass were
+    two jobs sharing a loop. The license and language derivations were
+    later split out for the same reason, so this function only assembles
+    the row, in the key order the committed catalog has.
+    """
+    slug = record["_slug"]
+    languages = _languages(record)
+    concerns = sorted(set(record.get("tags") or []) - LANGUAGE_TAGS)
+    project = _project_fields(slug)
+    return {
+        "slug": slug,
+        "name": record.get("name", slug),
+        **_license_fields(record),
         "deprecated": bool(record.get("deprecated")),
         "categories": sorted(record.get("categories") or []),
         "languages": languages,
         "upstream_tags": concerns,
-        "measures": sorted(VERIFIED_MEASURES.get(slug, ())),
+        "measures": project["measures"],
         "security_only": bool(concerns) and set(concerns) <= SECURITY_TAGS and not languages,
         "source": record.get("source") or record.get("homepage") or "",
-        "tier": VERIFIED_TIERS.get(slug, "all"),
-        "adapter": "implemented" if slug in IMPLEMENTED_ADAPTERS else "none",
+        "tier": project["tier"],
+        "adapter": project["adapter"],
     }
 
 
@@ -324,7 +354,7 @@ def _local_entry(extra: dict[str, Any]) -> dict[str, Any]:
         "categories": extra["categories"],
         "languages": extra["languages"],
         "upstream_tags": extra["concerns"],
-        "measures": sorted(VERIFIED_MEASURES.get(extra["slug"], ())),
+        "measures": list(VERIFIED_MEASURES.get(extra["slug"], ())),
         "security_only": False,
         "source": extra["source"],
         "tier": VERIFIED_TIERS.get(extra["slug"], "all"),
@@ -332,40 +362,60 @@ def _local_entry(extra: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build(records: list[dict[str, Any]]) -> dict[str, Any]:
+def _provenance() -> dict[str, str]:
+    """Where the catalog's facts came from, and which fields are this project's."""
+    return {
+        "source": SOURCE_REPO,
+        "commit": SOURCE_SHA,
+        "captured": SOURCE_DATE,
+        "source_license": SOURCE_LICENSE,
+        "note": (
+            "Facts in this file (name, license, languages, source URL) come from "
+            "the snapshot above. Tier and adapter fields are this project's own "
+            "and are not claims made by the source. PMD's BSD-style license is "
+            "verified from the upstream PMD LICENSE file. Checkstyle's "
+            "LGPL-2.1-or-later license is verified from the upstream "
+            "Checkstyle LICENSE file. SpotBugs is classified weak-copyleft "
+            "from the upstream catalog's GNU Lesser General Public License "
+            "v2.1."
+        ),
+    }
+
+
+def _tally(entries: list[dict[str, Any]], field: str) -> dict[str, int]:
+    """How many entries carry each value of one field, in first-seen order."""
+    return dict(Counter(entry[field] for entry in entries))
+
+
+def _counts(entries: list[dict[str, Any]], eligible: list[dict[str, Any]]) -> dict[str, Any]:
+    """The summary counts, over every entry and over the eligible ones."""
+    return {
+        "in_source": len(entries),
+        "eligible": len(eligible),
+        "by_tier": _tally(eligible, "tier"),
+        "by_license_status": _tally(entries, "license_status"),
+        "by_license_class": _tally(entries, "license_class"),
+        "by_measure": dict(Counter(m for e in entries for m in e["measures"])),
+        "eligible_by_license_class": _tally(eligible, "license_class"),
+        "adapters_implemented": sum(1 for e in entries if e["adapter"] == "implemented"),
+    }
+
+
+def _all_entries(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every row: source records, then local additions the source lacks, by slug."""
     entries = [_entry(record) for record in records]
     known = {entry["slug"] for entry in entries}
     entries.extend(_local_entry(extra) for extra in LOCAL_ADDITIONS if extra["slug"] not in known)
     entries.sort(key=lambda entry: entry["slug"])
-    eligible = [entry for entry in entries if is_eligible(entry)]
+    return entries
 
+
+def build(records: list[dict[str, Any]]) -> dict[str, Any]:
+    entries = _all_entries(records)
+    eligible = [entry for entry in entries if is_eligible(entry)]
     return {
-        "provenance": {
-            "source": SOURCE_REPO,
-            "commit": SOURCE_SHA,
-            "captured": SOURCE_DATE,
-            "source_license": SOURCE_LICENSE,
-            "note": (
-                "Facts in this file (name, license, languages, source URL) come from "
-                "the snapshot above. Tier and adapter fields are this project's own "
-                "and are not claims made by the source. PMD's BSD-style license is "
-                "verified from the upstream PMD LICENSE file. Checkstyle's "
-                "LGPL-2.1-or-later license is verified from the upstream "
-                "Checkstyle LICENSE file. SpotBugs is classified weak-copyleft "
-                "from the upstream catalog's GNU Lesser General Public License "
-                "v2.1."
-            ),
-        },
-        "counts": {
-            "in_source": len(entries),
-            "eligible": len(eligible),
-            "by_tier": dict(Counter(e["tier"] for e in eligible)),
-            "by_license_status": dict(Counter(e["license_status"] for e in entries)),
-            "by_license_class": dict(Counter(e["license_class"] for e in entries)),
-            "by_measure": dict(Counter(m for e in entries for m in e["measures"])),
-            "eligible_by_license_class": dict(Counter(e["license_class"] for e in eligible)),
-            "adapters_implemented": sum(1 for e in entries if e["adapter"] == "implemented"),
-        },
+        "provenance": _provenance(),
+        "counts": _counts(entries, eligible),
         "tools": entries,
     }
 

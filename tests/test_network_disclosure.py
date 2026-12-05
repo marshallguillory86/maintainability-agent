@@ -66,25 +66,36 @@ def _modules() -> list[Path]:
     return sorted(PACKAGE.glob("*.py"))
 
 
+def _import_names(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Import):
+        return [alias.name for alias in node.names]
+    if isinstance(node, ast.ImportFrom) and node.module:
+        return [node.module] + [f"{node.module}.{a.name}" for a in node.names]
+    return []
+
+
+def _http_import_offenders() -> list[str]:
+    offenders: list[str] = []
+    for module in _modules():
+        tree = ast.parse(module.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            for name in _import_names(node):
+                if name in _FORBIDDEN_IMPORTS or name.split(".")[0] in _FORBIDDEN_IMPORTS:
+                    offenders.append(f"{module.name}:{node.lineno} imports {name}")
+    return offenders
+
+
 def test_no_module_imports_an_http_client() -> None:
     """The class: the agent has no way to talk to the internet itself.
+
+    Covers existing behaviour: split below the hotspot line by a refactor;
+    the assertions are the ones it had.
 
     Not one file — every module, so the lint covers the module added
     next month. `socket` alone is not forbidden (stdlib neighbours use
     it indirectly); *connecting* is, and the call lint below holds that.
     """
-    offenders: list[str] = []
-    for module in _modules():
-        tree = ast.parse(module.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            names: list[str] = []
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                names = [node.module] + [f"{node.module}.{a.name}" for a in node.names]
-            for name in names:
-                if name in _FORBIDDEN_IMPORTS or name.split(".")[0] in _FORBIDDEN_IMPORTS:
-                    offenders.append(f"{module.name}:{node.lineno} imports {name}")
+    offenders = _http_import_offenders()
 
     assert not offenders, (
         "an HTTP client entered src/, and P1 says the analysis performs no "

@@ -21,6 +21,7 @@ them, a row in ``declarations.SCANNERS``, and no edit here.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from ._masking import mask_lines
 from ._metrics_types import DeclRange
@@ -254,34 +255,64 @@ def scan_bounded(
       over, so a language masked wrongly is a language *measured*
       wrongly, not merely parsed wrongly.
     """
-    resolve_end = find_end or _bounded_end
-    blank = mask or mask_lines
-    masked = blank(lines)
+    rules = _ScanRules(recognise, descend, ignore, skip_preprocessor, skip_bare,
+                       find_end or _bounded_end)
+    masked = (mask or mask_lines)(lines)
     ranges: list[DeclRange] = []
     number = 1
     while number <= len(masked):
-        text = masked[number - 1]
-        if skip_preprocessor and text.lstrip().startswith("#"):
-            number += 1
-            continue
-        found = recognise(text)
-        if found is None:
-            number += 1
-            continue
-        name, kind = found
-        end = resolve_end(masked, lines, number)
-        if skip_bare and _is_bare_signature(masked, number, end):
-            number = end + 1          # a shape with no body: not a definition
-            continue
-        if kind in ignore:
-            number = end + 1          # described, not defined: nothing to grade
-            continue
-        if kind is not None:
-            ranges.append(DeclRange(number, end, name, kind))
-        walk_in = kind is None or kind in descend
-        number = number + 1 if walk_in else end + 1
+        number, found = _scan_step(masked, lines, number, rules)
+        if found is not None:
+            ranges.append(found)
     ranges.sort(key=lambda item: (item.start, item.end))
     return ranges, masked
+
+
+@dataclass(frozen=True)
+class _ScanRules:
+    """The language-shaped choices `scan_bounded` was called with.
+
+    Bundled so the per-line step can read them without a nine-argument
+    signature; each field is documented on `scan_bounded` itself.
+    """
+
+    recognise: Recogniser
+    descend: tuple[str, ...]
+    ignore: tuple[str, ...]
+    skip_preprocessor: bool
+    skip_bare: bool
+    resolve_end: Callable[[list[str], list[str], int], int]
+
+
+def _recognised(text: str, rules: _ScanRules) -> tuple[str, str | None] | None:
+    """What `rules.recognise` finds on a masked line, unless it is a directive."""
+    if rules.skip_preprocessor and text.lstrip().startswith("#"):
+        return None
+    return rules.recognise(text)
+
+
+def _scan_step(
+    masked: list[str], lines: list[str], number: int, rules: _ScanRules
+) -> tuple[int, DeclRange | None]:
+    """One step of the walk: the next line to read, and any range found here.
+
+    A recognised declaration either is walked into (a container, or a
+    kind named in `descend`) or has its whole body stepped over, which is
+    what keeps statements inside a function from ever being offered to
+    the recogniser.
+    """
+    found = _recognised(masked[number - 1], rules)
+    if found is None:
+        return number + 1, None
+    name, kind = found
+    end = rules.resolve_end(masked, lines, number)
+    # A shape with no body is not a definition, and a kind in `ignore` is
+    # described rather than defined: neither has anything to grade.
+    if (rules.skip_bare and _is_bare_signature(masked, number, end)) or kind in rules.ignore:
+        return end + 1, None
+    walk_in = kind is None or kind in rules.descend
+    recorded = DeclRange(number, end, name, kind) if kind is not None else None
+    return (number + 1 if walk_in else end + 1), recorded
 
 
 def qualify_members(

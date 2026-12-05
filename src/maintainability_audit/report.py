@@ -14,12 +14,14 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from ._account_switch import account_switch
 from ._analyzer_sections import analyzer_sections
 from ._built_ins import record_built_in_counts
 from ._changed_code_policy import changed_code_limits
 from ._changed_code_policy import evaluate as evaluate_changed_code_policy
 from ._delegated_pillar import read_delegated
 from ._discovery import Provenance, discover
+from ._display_caps import OVERFLOW_KEY, capped_lists
 from ._economics import economic_context_from, economic_impact, reorder_by_exposure
 from ._metrics_types import FileMetric, FunctionMetric
 from ._pillars import pillar_report
@@ -197,7 +199,7 @@ def _compute_gates_and_summary(
 def _function_hotspots(function_metrics: list[FunctionMetric]) -> list[dict[str, Any]]:
     flagged = [metric for metric in function_metrics if metric.status in {"warn", "fail"}]
     flagged.sort(key=lambda metric: (metric.status != "fail", -metric.complexity, -metric.lines))
-    return [asdict(metric) for metric in flagged[:50]]
+    return [asdict(metric) for metric in flagged]  # every one; `_display_caps` cuts, and says so
 
 
 def _add_full_counts(
@@ -210,9 +212,8 @@ def _add_full_counts(
 ) -> None:
     """Counts the rubric reads, taken before display lists are truncated.
 
-    Separated because `build_report` ran to 99 lines against this
-    project's own 80-line limit. These are one job: everything the scorer
-    needs that the display lists would otherwise have capped.
+    One job: everything the scorer needs that the display lists would
+    otherwise have capped (the rows themselves ride `beyond_display_cap`).
 
     Taken before truncation to 25 deliberately -- a rate computed from a
     capped list would flatten exactly the repositories the score exists
@@ -321,13 +322,15 @@ def _assemble(
     changed_revspec: str | None,
     config: dict[str, Any],
 ) -> dict[str, Any]:
-    """The report document, assembled in one place.
-
-    Split from `build_report` when it reached 99 lines against this
-    project's own 80-line limit. Scanning and assembly were two jobs
-    sharing a function: everything above gathers evidence, this shapes
-    it into the published contract.
+    """The report document, assembled in one place: everything above
+    gathers evidence, this shapes it into the published contract (split
+    from `build_report` at 99 lines against this project's 80-line limit).
     """
+    lists = capped_lists({  # display length, with every row past a cap kept (D240)
+        "largest_files": [asdict(metric) for metric in largest_files],
+        "function_hotspots": _function_hotspots(function_metrics), "duplicate_blocks": dupes,
+        "near_duplicates": near_duplicates, "dead_code": dead,
+        "risk_findings": [asdict(finding) for finding in risks]})
     return {
         # The report structure's own version, owned here and validated
         # by ``evidence.normalize_report_evidence``. Distinct from the
@@ -354,27 +357,28 @@ def _assemble(
         "summary": summary,
         "hard_gate_failures": gates,
         "missing_files": missing_files,
-        "largest_files": [asdict(metric) for metric in largest_files],
-        "function_hotspots": _function_hotspots(function_metrics),
-        "duplicate_blocks": dupes[:25],
+        "largest_files": lists["largest_files"],
+        "function_hotspots": lists["function_hotspots"],
+        "duplicate_blocks": lists["duplicate_blocks"],
         # Feeds the near_duplication rubric aspect (rate over production
         # declarations, banded). NOT authorship evidence: the 0.6.0 claim
         # this separates AI from human code is retracted (docs/studies.md).
-        "near_duplicates": near_duplicates[:25],
+        "near_duplicates": lists["near_duplicates"],
         # Feeds the dead_code rubric aspect. Also not evidence about
         # authorship (p = 0.266 against the matched control).
-        "dead_code": dead[:25],
+        "dead_code": lists["dead_code"],
         # Quiet by design: zero findings across the whole reference
         # corpus, one on a repo genuinely running two HTTP clients. High
         # precision, low recall — the right trade here.
         "divergent_idioms": idioms,
-        "risk_findings": [asdict(finding) for finding in risks[:100]],
+        "risk_findings": lists["risk_findings"],
         # Churn, hotspots and change coupling from the repo's own log,
         # feeding the churn_hotspots / change_coupling / knowledge_
         # concentration aspects. None (not empty) when the clone is shallow:
         # "no history" and "no changes" are opposite findings.
         "history": history_section(root, file_metrics, function_metrics),
         "external_findings": external_findings or [],
+        OVERFLOW_KEY: lists[OVERFLOW_KEY],
     }
 
 
@@ -514,29 +518,14 @@ def build_report(
     """
     if run_analyzers is None:
         run_analyzers = analyzers_run_default(config)
-    # Before anything is measured: what languages are here, and whose
-    # code is it. Everything downstream reads this rather than guessing
-    # from directory names, which is what let a vendored tree and 10,759
-    # generated files into a repository's score.
-    inventory = discover(root, config)
-    not_ours = inventory.not_ours()
-    asset_dirs = inventory.asset_dirs()
-    # One index for the whole audit: each file is read once and parsed
-    # once, rather than once per scanner.
-    source = SourceIndex()
-    files, file_metrics, function_metrics = collect_metrics(
-        root, config, only_paths, source, excluded=not_ours, asset_dirs=asset_dirs)
+    inventory, asset_dirs, source, (files, file_metrics, function_metrics) = _read_tree(
+        root, config, only_paths)
     # After `collect_metrics`: the analyzer tier completes its criterion
     # set from these readings (see `_analyzer_sections`).
     analyzer = analyzer_sections(root, config, run_analyzers, function_metrics)
-    thresholds = config["thresholds"]
     source_files = [p for p in files  # assets keep file length, leave corpus scans (Class 4)
                     if not _in_asset_dir(p.relative_to(root).as_posix(), asset_dirs)]
-    dupes = duplicate_blocks(root, source_files, int(thresholds["duplicate_block_lines"]), source)
-    near_duplicates = near_duplicate_findings(root, source_files, source)
-    dead = dead_declarations(root, source_files, source)
-    idioms = divergent_idioms(root, source_files, config, source)
-    risks = risk_findings(root, source_files, config, source)
+    dupes, near_duplicates, dead, idioms, risks = _corpus_scans(root, source_files, config, source)
     # `None` when this is not a worktree, which the clean-worktree
     # gate must be able to tell apart from an empty status (D37).
     git_status = worktree_status(root)
@@ -544,7 +533,7 @@ def build_report(
         root, config, git_status, files, file_metrics, function_metrics, len(dupes), len(risks)
     )
     missing_files = [path for path in config.get("expected_files", []) if not (root / path).exists()]
-    largest_files = sorted(file_metrics, key=lambda metric: metric.lines, reverse=True)[:25]
+    largest_files = sorted(file_metrics, key=lambda metric: metric.lines, reverse=True)
 
     _add_full_counts(summary, root, config, near_duplicates, dead, idioms)
     _add_inventory(summary, inventory)
@@ -558,6 +547,46 @@ def build_report(
     report["tdd_structure"] = describe_tdd(root, file_metrics, function_metrics, source)
     _attach_test_suite(report, root, config)
     report["score"] = score_report(report, analyzer["pressures"])
+    _attach_after_the_score(report, root, config, function_metrics, source_files, source,
+                            only_paths, changed_revspec, security_pillar)
+    return report
+
+
+def _read_tree(root: Path, config: dict[str, Any], only_paths: set[str] | None) -> tuple[Any, ...]:
+    """The inventory, its asset directories, the shared source index, and the metrics."""
+    # Before anything is measured: what languages are here, and whose
+    # code is it. Everything downstream reads this rather than guessing
+    # from directory names, which is what let a vendored tree and 10,759
+    # generated files into a repository's score.
+    inventory = discover(root, config)
+    not_ours = inventory.not_ours()
+    asset_dirs = inventory.asset_dirs()
+    # One index for the whole audit: each file is read once and parsed
+    # once, rather than once per scanner.
+    source = SourceIndex()
+    metrics = collect_metrics(
+        root, config, only_paths, source, excluded=not_ours, asset_dirs=asset_dirs)
+    return inventory, asset_dirs, source, metrics
+
+
+def _corpus_scans(root: Path, source_files: list[Path], config: dict[str, Any],
+                  source: SourceIndex) -> tuple[Any, ...]:
+    """The cross-file scanners, in the order they have always run."""
+    thresholds = config["thresholds"]
+    dupes = duplicate_blocks(root, source_files, int(thresholds["duplicate_block_lines"]), source)
+    near_duplicates = near_duplicate_findings(root, source_files, source)
+    dead = dead_declarations(root, source_files, source)
+    idioms = divergent_idioms(root, source_files, config, source)
+    risks = risk_findings(root, source_files, config, source)
+    return dupes, near_duplicates, dead, idioms, risks
+
+
+def _attach_after_the_score(
+    report: dict[str, Any], root: Path, config: dict[str, Any], function_metrics: Any,
+    source_files: list[Path], source: SourceIndex, only_paths: set[str] | None,
+    changed_revspec: str | None, security_pillar: str | None,
+) -> None:
+    """Everything that reads the sealed score, in the order each depends on the last."""
     _attach_policy(report, root, config, function_metrics, changed_revspec)
     # Condition rolls up aspects; practice stays a separate axis (ADR 007).
     report["practice"] = practice_level(root, config).as_dict()
@@ -566,8 +595,8 @@ def build_report(
     # After the score is sealed: reported, never rubric input (Decision 19).
     report["test_honesty"] = test_honesty(root, source_files, source)
     report["test_honesty"]["spectables"] = spectables(root, config, only_paths)
+    report["test_honesty"]["account_switch"] = account_switch(root, source_files, source)
     # Last, because every item's delta is a rubric recomputation and the
     # rubric needs the scored report to recompute against.
     report["work_order"] = work_order(report, thresholds=config["thresholds"])
     _attach_economics(report, config)
-    return report

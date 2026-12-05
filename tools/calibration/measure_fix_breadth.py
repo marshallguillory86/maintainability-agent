@@ -222,29 +222,30 @@ def _cache_matches_the_pin(manifest_path: Path, cache: Path) -> int:
     return 0
 
 
-def main() -> int:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cohorts", nargs=2, help="ai.json and human.json from select_authored.py.")
     parser.add_argument("--cache-dir", required=True)
     parser.add_argument("--manifest", default=str(Path(__file__).with_name("history_manifest.json")),
                         help="the pinned history this measurement is reproducible against")
     parser.add_argument("--out", default=str(Path(__file__).with_name("fix_breadth.json")))
-    args = parser.parse_args()
+    return parser
 
-    cache = Path(args.cache_dir)
-    refusal = _cache_matches_the_pin(Path(args.manifest), cache)
-    if refusal:
-        return refusal
 
+def _measure_cohorts(cohorts: list[str], cache: Path) -> dict[str, list[dict]]:
+    """Every repository with enough fix history, per cohort label."""
     results: dict[str, list[dict]] = {}
-    for source in args.cohorts:
+    for source in cohorts:
         data = json.loads(Path(source).read_text(encoding="utf-8"))
         label = data["cohort"]
         measured = [entry for repo in data["repos"] if (entry := measure(repo, cache)) is not None]
         results[label] = measured
         print(f"{label}: {len(measured)}/{len(data['repos'])} repos with enough fix history", file=sys.stderr)
+    return results
 
-    ai, human = results.get("ai", []), results.get("human", [])
+
+def _compare(ai: list[dict], human: list[dict]) -> dict:
+    """One rank-sum test per metric, with the size correlation beside it."""
     pooled = ai + human
     print(f"\n{'metric':<24}{'ai':>10}{'human':>10}{'p':>10}{'size r':>9}")
     print("-" * 63)
@@ -256,10 +257,28 @@ def main() -> int:
         comparisons[metric] = {"test": test, "size_correlation": round(size_r, 2)}
         p = f"{test['p']:.3f}" if test else "n/a"
         print(f"{metric:<24}{median(left):>10.3f}{median(right):>10.3f}{p:>10}{size_r:>9.2f}")
+    return comparisons
 
+
+def main() -> int:
+    args = _parser().parse_args()
+
+    cache = Path(args.cache_dir)
+    refusal = _cache_matches_the_pin(Path(args.manifest), cache)
+    if refusal:
+        return refusal
+
+    results = _measure_cohorts(args.cohorts, cache)
+    ai, human = results.get("ai", []), results.get("human", [])
+    comparisons = _compare(ai, human)
     banded = banded_comparisons(ai, human)
+    _write_report(args.out, results, comparisons, banded)
+    print(f"\nwrote {args.out}", file=sys.stderr)
+    return 0
 
-    Path(args.out).write_text(
+
+def _write_report(out: str, results: dict[str, list[dict]], comparisons: dict, banded: dict) -> None:
+    Path(out).write_text(
         json.dumps(
             {
                 "measured_on": datetime.now(UTC).date().isoformat(),
@@ -286,8 +305,6 @@ def main() -> int:
         + "\n",
         encoding="utf-8",
     )
-    print(f"\nwrote {args.out}", file=sys.stderr)
-    return 0
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import _evidence_view as view
+from ._display_caps import largest_files_note, showing_of, window
 from ._economics_view import economic_impact_markdown
 from ._handoff import escalated_fingerprints
 from ._history_view import (
@@ -318,6 +319,7 @@ def _complete_markdown(report: dict[str, Any], score: dict[str, Any],
     lines.extend(score_table(score))
     file_rows = [[f"`{i['path']}`", str(i["lines"]), i["status"]] for i in report["largest_files"]]
     lines.extend(markdown_table("Largest Files", ["File", "Lines", "Status"], file_rows))
+    lines.extend(largest_files_note(report) if file_rows else [])
     hot_rows = [
         [f"`{i['path']}`", hotspot_name(i), str(i["start_line"]), str(i["lines"]),
          hotspot_complexity(i), hotspot_cognitive(i), i["status"]]
@@ -327,6 +329,7 @@ def _complete_markdown(report: dict[str, Any], score: dict[str, Any],
         "Function Hotspots",
         ["File", "Declaration", "Line", "Lines", "Complexity", "Cognitive", "Status"],
         hot_rows))
+    lines.extend(showing_of(report, "function_hotspots") if hot_rows else [])
     lines.extend(render_risk_markdown(report))
     lines.extend(render_skipped_tests_markdown(report))
     lines.extend(render_near_duplicate_markdown(report))
@@ -391,7 +394,9 @@ def render_pr_comment(report: dict[str, Any]) -> str:
         lines.extend(f"- {blocker}" for blocker in view.grade_blockers(score))
         lines.append("")
     if report["function_hotspots"]:
-        lines.extend(["### Top Function Hotspots", ""])
+        shown, total = window(report, "function_hotspots", 5)
+        lines.extend([f"### Top {shown} of {total} Function Hotspots" if total > shown
+                      else "### Top Function Hotspots", ""])
         for item in report["function_hotspots"][:5]:
             lines.append(f"- `{item['path']}:{item['start_line']}` {hotspot_name(item)} ({hotspot_measure(item)})")
         lines.append("")

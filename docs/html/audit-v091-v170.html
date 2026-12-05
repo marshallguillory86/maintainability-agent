@@ -91,14 +91,16 @@ anchor.</p>
 promise. It is the shape the intent document names as this project's one
 committed failure: <em>a claim outrunning its evidence tier</em>, here by silence
 rather than by assertion.</p>
-<p><strong>Recommendation.</strong> Two changes, one now and one planned.
-1. Name the limit where the number is read: the report's reference section
+<p><strong>Recommendation.</strong> Two changes, one now and one planned.</p>
+<ol>
+<li>Name the limit where the number is read: the report's reference section
    and <code>docs/standard.md</code> should state that references derive from a
    JS/TS/Python corpus and that Java, C, C++, C# and Fortran are scored
-   against it.
-2. Plan a corpus extension. Note the cost honestly: adding non-web
+   against it.</li>
+<li>Plan a corpus extension. Note the cost honestly: adding non-web
    languages will move <code>CALIBRATION_C</code> and re-grade every repository, so it
-   is a deliberate release, not a patch.</p>
+   is a deliberate release, not a patch.</li>
+</ol>
 <p><strong>Do not</strong> fix this with per-language references. That would trade a stated
 limit for a silent violation of P2.</p>
 <hr />

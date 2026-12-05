@@ -16,6 +16,7 @@ site.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
@@ -468,3 +469,31 @@ def worktree_status(root: Path) -> str | None:
         return run_git(["status", "--short"], root)
     except GitCommandFailed:
         return None
+
+
+def tracked_state(root: Path) -> dict[str, str] | None:
+    """Each tracked file that differs from HEAD, by a hash of its diff.
+
+    None when `root` is not a git work tree: there is nothing to compare
+    against, so nothing is claimed.
+    """
+    if not probe_git(["rev-parse", "--is-inside-work-tree"], root):
+        return None
+    try:
+        diff = run_git(["diff", "HEAD", "--no-ext-diff", "--binary"], root, strip=False)
+    except GitCommandFailed:
+        return None
+    state: dict[str, str] = {}
+    for block in diff.split("\ndiff --git "):
+        if not block.strip():
+            continue
+        header = block.split("\n", 1)[0].removeprefix("diff --git ")
+        name = header.split(" b/", 1)[-1]
+        state[name] = hashlib.sha256(block.encode("utf-8", "replace")).hexdigest()
+    return state
+
+
+def changed_tracked_paths(before: dict[str, str], after: dict[str, str]) -> list[str]:
+    """The paths whose `tracked_state` entry differs between two snapshots."""
+    return sorted(path for path in set(before) | set(after)
+                  if before.get(path) != after.get(path))

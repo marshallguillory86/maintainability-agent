@@ -407,10 +407,10 @@ key safe. **The function did not exist.** A reader checking the design
 found the right rule stated, and a function name — and a function name
 in a docstring is indistinguishable from a function.
 
-*Detection:* resolve backticked identifiers, `name()` forms and module
-paths found in docstrings and comments against the tree. Cheap, high
-precision, and the purest signature in the family. **The strongest
-candidate here, stronger than ADR 014.**
+*Detection:* the pre-registered measurement recorded precision **0.08 on 50
+labelled hits** in [S2 0.2.0](specs/S2-citation-resolution.md). The frozen bar
+was missed, so this detector does not ship and is not re-proposed as a
+high-precision candidate.
 
 ### 2. The comment that claims a mechanism the code lacks
 

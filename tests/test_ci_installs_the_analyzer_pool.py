@@ -70,6 +70,40 @@ def test_the_catalog_still_has_pip_installable_adapters() -> None:
 _YAML_KEY = re.compile(r"^[\w-]+:")
 
 
+def _workflow_lines(path: Path) -> list[str]:
+    """Return workflow lines that can contribute executable commands."""
+    return [
+        line for line in path.read_text(encoding="utf-8").splitlines()
+        if not line.lstrip().startswith("#")
+    ]
+
+
+def _is_folded_command_boundary(line: str) -> bool:
+    """Whether a line ends the current folded YAML command."""
+    stripped = line.strip()
+    return (not stripped or stripped.startswith("- ")
+            or _YAML_KEY.match(stripped) is not None)
+
+
+def _folded_command_words(lines: list[str], start: int) -> list[str]:
+    """Return words from the command at ``start`` and its folded lines."""
+    words = lines[start].split("pip install", 1)[1].split()
+    # A folded `run: >` block continues the command across lines
+    # until the next YAML key or list item.
+    # A folded `run: >` block continues the command until the next YAML key
+    # or list item.
+    for following in lines[start + 1:]:
+        if _is_folded_command_boundary(following):
+            break
+        words.extend(following.strip().split())
+    return words
+
+
+def _package_words(words: list[str]) -> set[str]:
+    """Keep package names and discard pip options from command words."""
+    return {word for word in words if word and not word.startswith("-")}
+
+
 def _pip_installed_by_ci() -> set[str]:
     """Package names every `pip install` in the workflows actually names.
 
@@ -85,25 +119,11 @@ def _pip_installed_by_ci() -> set[str]:
     """
     installed: set[str] = set()
     for path in sorted(WORKFLOW.parent.glob("*.yml")):
-        lines = [
-            line for line in path.read_text(encoding="utf-8").splitlines()
-            if not line.lstrip().startswith("#")
-        ]
+        lines = _workflow_lines(path)
         for index, line in enumerate(lines):
             if "pip install" not in line:
                 continue
-            words = line.split("pip install", 1)[1].split()
-            # A folded `run: >` block continues the command across lines
-            # until the next YAML key or list item.
-            for following in lines[index + 1:]:
-                stripped = following.strip()
-                if (not stripped or stripped.startswith("- ")
-                        or _YAML_KEY.match(stripped)):
-                    break
-                words += stripped.split()
-            installed |= {
-                word for word in words if word and not word.startswith("-")
-            }
+            installed |= _package_words(_folded_command_words(lines, index))
     return installed
 
 

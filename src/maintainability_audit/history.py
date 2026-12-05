@@ -311,26 +311,14 @@ def history_section(
     if not has_history(root):
         return None
     tracked = {metric.path for metric in file_metrics}
-    weight: dict[str, int] = {}
-    for metric in function_metrics:
-        weight[metric.path] = weight.get(metric.path, 0) + metric.cognitive
     churn = file_churn(root, since, tracked)
-    # Ownership concentration, over files with enough commits to have an
-    # opinion. A file touched once has one author by arithmetic, not by
-    # concentration; three commits is the floor for the distinction.
-    settled = [entry for entry in churn.values() if entry.commits >= 3]
-    single = sum(1 for entry in settled if len(entry.authors) == 1)
     # Scored counts come from the FULL results; only the display lists
     # are truncated. Counting the capped list made hotspot pressure fall
     # as repositories grew — 100 real hotspots in 1,000 changed files
     # scored as 25/1000 — which is the size bias this scale forbids.
-    ranked = hotspots(churn, weight, limit=None)
+    ranked = hotspots(churn, _cognitive_by_file(function_metrics), limit=None)
     pairs = change_coupling(root, since, tracked, limit=None)
-    code_pairs = sum(
-        1
-        for pair in pairs
-        if all(PurePosixPath(path).suffix in DECLARATION_SUFFIXES for path in pair["files"])
-    )
+    multi_commit, single_author = _ownership_counts(churn)
     in_window, considered = window_commits(root, since)
     return {
         "window": since,
@@ -339,13 +327,44 @@ def history_section(
         "files_changed": len(churn),
         "hotspots": ranked[:25],
         "change_coupling": pairs[:25],
-        "qualifying_hotspots": sum(
-            1 for item in ranked if item["commits"] >= 5 and item["complexity"] >= 50
-        ),
-        "code_coupling_pairs": code_pairs,
-        "multi_commit_files": len(settled),
-        "single_author_files": single,
+        "qualifying_hotspots": _qualifying_hotspots(ranked),
+        "code_coupling_pairs": _code_coupling_pairs(pairs),
+        "multi_commit_files": multi_commit,
+        "single_author_files": single_author,
     }
+
+
+def _cognitive_by_file(function_metrics: list) -> dict[str, int]:
+    """Each file's summed cognitive complexity, the weight churn is multiplied by."""
+    weight: dict[str, int] = {}
+    for metric in function_metrics:
+        weight[metric.path] = weight.get(metric.path, 0) + metric.cognitive
+    return weight
+
+
+def _ownership_counts(churn: dict[str, FileChurn]) -> tuple[int, int]:
+    """``(multi_commit_files, single_author_files)`` over the settled files.
+
+    Ownership concentration, over files with enough commits to have an
+    opinion. A file touched once has one author by arithmetic, not by
+    concentration; three commits is the floor for the distinction.
+    """
+    settled = [entry for entry in churn.values() if entry.commits >= 3]
+    return len(settled), sum(1 for entry in settled if len(entry.authors) == 1)
+
+
+def _qualifying_hotspots(ranked: list[dict[str, Any]]) -> int:
+    """Hotspots with both the churn and the complexity to count as pressure."""
+    return sum(1 for item in ranked if item["commits"] >= 5 and item["complexity"] >= 50)
+
+
+def _code_coupling_pairs(pairs: list[dict[str, Any]]) -> int:
+    """Coupled pairs in which every file is source code rather than prose or config."""
+    return sum(
+        1
+        for pair in pairs
+        if all(PurePosixPath(path).suffix in DECLARATION_SUFFIXES for path in pair["files"])
+    )
 
 
 def _co_change_tallies(

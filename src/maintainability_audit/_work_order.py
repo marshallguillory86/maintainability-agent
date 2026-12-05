@@ -11,6 +11,7 @@ from copy import deepcopy
 from enum import StrEnum
 from typing import Any
 
+from ._display_caps import complete
 from ._identity import (
     declaration_identities,
     file_fingerprint,
@@ -140,7 +141,7 @@ def _items_from_hotspots(
     # two `huge` methods in one file into one finding.
     identities = declaration_identities(report)
     items = []
-    for hotspot in report.get("function_hotspots") or []:
+    for hotspot in complete(report, "function_hotspots"):
         if hotspot.get("status") != "fail":
             continue
         items.append({
@@ -205,7 +206,7 @@ def _items_from_files(report: dict[str, Any]) -> list[dict[str, Any]]:
             "fingerprint": file_fingerprint(metric["path"]),
             "weight": weight,
         }
-        for metric in report.get("largest_files") or []
+        for metric in complete(report, "largest_files")
         if metric.get("status") == "fail"
     ]
 
@@ -335,7 +336,7 @@ def _items_from_counted(report: dict[str, Any]) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for name, key, label in sources:
         weight = CLASS_RISK_EFFORT[name]
-        for finding in report.get(key) or []:
+        for finding in complete(report, key):
             path, line = _locate(finding)
             if not path:
                 continue  # no location, nothing to act on (ADR 007 §3, 4.6)

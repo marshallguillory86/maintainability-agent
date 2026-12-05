@@ -259,6 +259,11 @@ def _selection_document(analysis: Analysis) -> dict[str, Any]:
     }
 
 
+def _tier_count(coverage: list[ToolCoverage], tier: str) -> int:
+    """How many of these rows belong to one tier."""
+    return sum(1 for item in coverage if item.tier == tier)
+
+
 def coverage_document(analysis: Analysis) -> dict[str, Any]:
     """The coverage section, as it appears in a report.
 
@@ -276,14 +281,14 @@ def coverage_document(analysis: Analysis) -> dict[str, Any]:
         # owed the whole answer. Built-ins are single-source by
         # definition; analyzers may corroborate each other.
         "sources": {
-            "built_in": sum(1 for i in analysis.coverage if i.tier == "built-in"),
-            "analyzers": sum(1 for i in ran if i.tier == "analyzer"),
+            "built_in": _tier_count(analysis.coverage, "built-in"),
+            "analyzers": _tier_count(ran, "analyzer"),
         },
         "selection": _selection_document(analysis),
         # Two reports with different coverage are not comparable, so this
         # is stated beside the score rather than filed behind it.
-        "tools_attempted": sum(1 for i in analysis.coverage if i.tier == "analyzer"),
-        "tools_contributed": sum(1 for i in ran if i.tier == "analyzer"),
+        "tools_attempted": _tier_count(analysis.coverage, "analyzer"),
+        "tools_contributed": _tier_count(ran, "analyzer"),
         **_stale_artifact(analysis.coverage),
         "by_outcome": dict(grouped),
         **_language_document(analysis),

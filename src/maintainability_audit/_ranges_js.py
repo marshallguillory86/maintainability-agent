@@ -35,10 +35,10 @@ from ._metrics_types import DeclRange
 from ._ranges_core import (
     _NAME,
     _block_end,
+    _bounded_end,
     _is_bare_signature,
     _matching_paren,
     _open_depth,
-    indent_bounded_end,
 )
 
 # `[^()]*` cannot cross into the parameter list, so this stops at the
@@ -208,32 +208,51 @@ def js_declaration_ranges(lines: list[str]) -> tuple[list[DeclRange], list[str]]
     """
     masked = mask_lines(lines)
     ranges: list[DeclRange] = []
-    type_block_ends: int | None = None
-    for number, text in enumerate(masked, start=1):
-        # Inside `interface X { … }` or `type X = { … }` nothing is a
-        # declaration: its members are types wearing a function's shape
-        # (D93).
-        if type_block_ends is not None and number <= type_block_ends:
+    # Inside `interface X { … }` or `type X = { … }` nothing is a
+    # declaration: its members are types wearing a function's shape
+    # (D93). Lines up to and including this one are stepped over.
+    skip_through = 0
+    for number in range(1, len(masked) + 1):
+        if number <= skip_through:
             continue
-        type_block_ends = None
-        if _TYPE_BLOCK_RE.match(_strip_modifiers(text).strip()):
-            end = _block_end(masked, number)
-            type_block_ends = end if end is not None else number
+        type_end = _type_block_end(masked, number)
+        if type_end is not None:
+            skip_through = type_end
             continue
-        if _FUNCTION_TYPE_ANNOTATION_RE.match(_strip_modifiers(text).strip()):
-            # A class field typed as a function, not a function (D93).
-            continue
-        found = _declaration(text)
-        if found is None:
-            name = _quoted_property(text, lines[number - 1])
-            found = (name, "function") if name else None
+        found = _found_at(masked, lines, number)
         if found is None:
             continue
-        end = _block_end(masked, number)
-        if end is None:
-            end = indent_bounded_end(lines, number)
-        end = max(end, number)
+        end = _bounded_end(masked, lines, number)
         if _is_bare_signature(masked, number, end):
             continue  # declare/overload/abstract: a shape with no body (63ab820)
         ranges.append(DeclRange(number, end, found[0], found[1]))
     return ranges, masked
+
+
+def _type_block_end(masked: list[str], number: int) -> int | None:
+    """Last line of a TypeScript type block opening here, or None if none does.
+
+    A block whose braces never resolve covers only its own line, so a
+    malformed type cannot swallow the declarations after it.
+    """
+    if not _TYPE_BLOCK_RE.match(_strip_modifiers(masked[number - 1]).strip()):
+        return None
+    end = _block_end(masked, number)
+    return end if end is not None else number
+
+
+def _found_at(masked: list[str], lines: list[str], number: int) -> tuple[str, str] | None:
+    """``(name, kind)`` for a declaration opening on this line, or None.
+
+    The quoted-key fallback reads the original line, because masking has
+    already blanked the key it needs (D94).
+    """
+    text = masked[number - 1]
+    if _FUNCTION_TYPE_ANNOTATION_RE.match(_strip_modifiers(text).strip()):
+        # A class field typed as a function, not a function (D93).
+        return None
+    found = _declaration(text)
+    if found is not None:
+        return found
+    name = _quoted_property(text, lines[number - 1])
+    return (name, "function") if name else None

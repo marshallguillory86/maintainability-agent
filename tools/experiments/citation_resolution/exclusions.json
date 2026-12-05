@@ -1,0 +1,7 @@
+{
+ "specification": "docs/specs/S2-citation-resolution.md 0.1.0, section 4: the fixed exclusions",
+ "file_extensions": ["py", "json", "md", "txt", "toml", "yml", "yaml", "cfg", "ini", "html", "js", "ts", "sh", "rst", "csv"],
+ "placeholder_names": ["foo", "bar", "baz", "spam", "eggs"],
+ "placeholder_prefixes": ["my_", "your_"],
+ "seed": 20261204
+}

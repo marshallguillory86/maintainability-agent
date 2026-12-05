@@ -252,6 +252,13 @@ def test_declining_economics_omits_the_block_from_both_tiers(tmp_path: Path) -> 
 # the repo's own complexity gate are split rather than exempted): the
 # original single function measured CCN 17 against the budget of 15.
 # Every branch and value is verbatim; only the function boundary moved.
+def _preferred_economic_value(text: str) -> Any:
+    for marker, value in (("low", 90), ("base", 140), ("high", 210)):
+        if marker in text:
+            return value
+    return "skip"
+
+
 def _preferred_for(text: str, field: dict[str, Any]) -> Any:
     if "pool" in text or ("analyzer" in text and "run" in text):
         return True
@@ -262,13 +269,7 @@ def _preferred_for(text: str, field: dict[str, Any]) -> Any:
     if "format" in text or "presentation" in text:
         return "chat"
     if any(word in text for word in ("economic", "labor", "cost")):
-        if "low" in text:
-            return 90
-        if "base" in text:
-            return 140
-        if "high" in text:
-            return 210
-        return "skip"
+        return _preferred_economic_value(text)
     return field.get("default")
 
 

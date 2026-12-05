@@ -1,0 +1,557 @@
+{
+ "specification": "docs/specs/S2-citation-resolution.md 0.1.0",
+ "seed": 20261204,
+ "corpus": "Python members of tools/calibration/corpus.json at their pinned commits",
+ "hits_per_repository": {
+  "ansible": 202,
+  "django": 119,
+  "fastapi": 37,
+  "flask": 36,
+  "hackingtool": 2,
+  "keras": 187,
+  "localstack": 71,
+  "manim": 11,
+  "models": 256,
+  "scrapy": 46,
+  "transformers": 871,
+  "youtube-dl": 18,
+  "yt-dlp": 31
+ },
+ "files_read_per_repository": {
+  "ansible": 1797,
+  "django": 2611,
+  "fastapi": 1136,
+  "flask": 83,
+  "hackingtool": 79,
+  "keras": 848,
+  "localstack": 1939,
+  "manim": 106,
+  "models": 2674,
+  "scrapy": 475,
+  "transformers": 4118,
+  "youtube-dl": 902,
+  "yt-dlp": 1125
+ },
+ "unparsed_per_repository": {
+  "ansible": 0,
+  "django": 1,
+  "fastapi": 0,
+  "flask": 0,
+  "hackingtool": 0,
+  "keras": 0,
+  "localstack": 0,
+  "manim": 0,
+  "models": 3,
+  "scrapy": 0,
+  "transformers": 0,
+  "youtube-dl": 0,
+  "yt-dlp": 0
+ },
+ "labelled": 50,
+ "true_positives": 4,
+ "precision": 0.08,
+ "bar": "precision >= 0.95 on >= 50 labelled hits",
+ "bar_met": false,
+ "labels": [
+  {
+   "repository": "ansible",
+   "commit": "c5ecb46c3f8c135a76ee86584f4b77b50184e5a6",
+   "path": "lib/ansible/modules/apt_repository.py",
+   "line": 332,
+   "name": "URIs",
+   "verdict": "false_positive",
+   "class": "data-key-or-value: a configuration key, protocol field, dictionary key or string value, not a code entity",
+   "reason": "`URIs` is a field of the Debian sources.list format, quoted from its man page."
+  },
+  {
+   "repository": "django",
+   "commit": "c9eb16a87e60c305fb3651459639f647cce498db",
+   "path": "tests/builtin_server/tests.py",
+   "line": 75,
+   "name": "wsgi.file_wrapper",
+   "verdict": "false_positive",
+   "class": "data-key-or-value: a configuration key, protocol field, dictionary key or string value, not a code entity",
+   "reason": "`wsgi.file_wrapper` is a WSGI environ key; the code reads it as environ[\"wsgi.file_wrapper\"]."
+  },
+  {
+   "repository": "fastapi",
+   "commit": "4ea76759a615754a070b08eb218c66e1ee1b12c6",
+   "path": "fastapi/responses.py",
+   "line": 86,
+   "name": "fastapi.tiangolo.com",
+   "verdict": "false_positive",
+   "class": "url-or-address: a host name or e-mail domain read as a dotted module path",
+   "reason": "`fastapi.tiangolo.com` is the documentation host inside a Markdown link."
+  },
+  {
+   "repository": "flask",
+   "commit": "6a2f545bfd8ed31e19066a299296917e034aca58",
+   "path": "src/flask/helpers.py",
+   "line": 440,
+   "name": "file_wrapper",
+   "verdict": "false_positive",
+   "class": "data-key-or-value: a configuration key, protocol field, dictionary key or string value, not a code entity",
+   "reason": "`file_wrapper` is the WSGI environ entry a server may set; it belongs to the server, not to Flask."
+  },
+  {
+   "repository": "hackingtool",
+   "commit": "9b92b6156ddc5ff87bf0fa592d81c333a88d1c78",
+   "path": "src/hackingtool/session.py",
+   "line": 25,
+   "name": "background_runner",
+   "verdict": "false_positive",
+   "class": "data-key-or-value: a configuration key, protocol field, dictionary key or string value, not a code entity",
+   "reason": "`background_runner` is a configuration key; it exists as a string key in config.py and constants.py."
+  },
+  {
+   "repository": "keras",
+   "commit": "5f5bf6f3ebfdbd3cc08c72f4ed16591263cbc9bd",
+   "path": "keras/src/layers/preprocessing/stft_spectrogram.py",
+   "line": 116,
+   "name": "time_length",
+   "verdict": "false_positive",
+   "class": "prose-name: a shape dimension, mathematical symbol or descriptive name, not a code entity",
+   "reason": "`time_length` names a tensor dimension in a shape description."
+  },
+  {
+   "repository": "localstack",
+   "commit": "8b9a79f05846835cf4dff63ab7eefdde9df83783",
+   "path": "localstack-core/localstack/aws/forwarder.py",
+   "line": 269,
+   "name": "requestUri",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`requestUri` is a botocore/AWS service-model field; it appears in the repository's JSON service specs."
+  },
+  {
+   "repository": "manim",
+   "commit": "01030ac5d23bc294ccb93cbfcda260f2d20dda62",
+   "path": "manimlib/__main__.py",
+   "line": 42,
+   "name": "exit_raise",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`exit_raise` is an IPython line magic, invoked as run_line_magic(\"exit_raise\", \"\")."
+  },
+  {
+   "repository": "models",
+   "commit": "4d7bdd8c170ee90850f2f9ccef0f6d19b817de35",
+   "path": "official/nlp/modeling/ops/segment_extractor.py",
+   "line": 183,
+   "name": "next_sentence_or_random",
+   "verdict": "false_positive",
+   "class": "prose-name: a shape dimension, mathematical symbol or descriptive name, not a code entity",
+   "reason": "`next_sentence_or_random` labels the first element of the returned tuple in the docstring; a documentation label, not an entity the code must define."
+  },
+  {
+   "repository": "scrapy",
+   "commit": "1bd839b57ddb614664a179b6213f49579bdfd3da",
+   "path": "tests/test_core_downloader.py",
+   "line": 116,
+   "name": "dummyTLSProtocol()",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`dummyTLSProtocol()` names a helper in Twisted's own test suite, cited as the origin of the copied code."
+  },
+  {
+   "repository": "transformers",
+   "commit": "e8ea728a3eeeb903e77c7d1bd29267c80a1be71f",
+   "path": "src/transformers/generation/configuration_utils.py",
+   "line": 357,
+   "name": "p_target",
+   "verdict": "false_positive",
+   "class": "prose-name: a shape dimension, mathematical symbol or descriptive name, not a code entity",
+   "reason": "`p_target` is a symbol in the mixture formula w * p_target + (1 - w) * q_draft."
+  },
+  {
+   "repository": "youtube-dl",
+   "commit": "956b8c585591b401a543e409accb163eeaaa1193",
+   "path": "youtube_dl/extractor/anvato.py",
+   "line": 251,
+   "name": "et()",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`et()` is a function in the third-party anvplayer.min.js."
+  },
+  {
+   "repository": "yt-dlp",
+   "commit": "5d6b8c8cd19785c3086ae3a9ec618c45e25eb3bc",
+   "path": "yt_dlp/extractor/openload.py",
+   "line": 197,
+   "name": "check()",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`check()` is JavaScript inside a PhantomJS code sample in the docstring."
+  },
+  {
+   "repository": "ansible",
+   "commit": "c5ecb46c3f8c135a76ee86584f4b77b50184e5a6",
+   "path": "lib/ansible/plugins/action/reboot.py",
+   "line": 188,
+   "name": "ansible.legacy",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`ansible.legacy` is a collection namespace used as the string 'ansible.legacy.find'."
+  },
+  {
+   "repository": "django",
+   "commit": "c9eb16a87e60c305fb3651459639f647cce498db",
+   "path": "tests/model_fields/tests.py",
+   "line": 304,
+   "name": "get_FIELD_display()",
+   "verdict": "false_positive",
+   "class": "example-or-placeholder: an illustrative name in an example",
+   "reason": "`get_FIELD_display()` stands for Django's per-field get_<field>_display() methods, generated at runtime from _get_FIELD_display."
+  },
+  {
+   "repository": "fastapi",
+   "commit": "4ea76759a615754a070b08eb218c66e1ee1b12c6",
+   "path": "fastapi/security/oauth2.py",
+   "line": 26,
+   "name": "fastapi.tiangolo.com",
+   "verdict": "false_positive",
+   "class": "url-or-address: a host name or e-mail domain read as a dotted module path",
+   "reason": "`fastapi.tiangolo.com` is the documentation host inside a Markdown link."
+  },
+  {
+   "repository": "flask",
+   "commit": "6a2f545bfd8ed31e19066a299296917e034aca58",
+   "path": "tests/test_cli.py",
+   "line": 164,
+   "name": "prepare_exec_for_file",
+   "verdict": "true_positive",
+   "class": "dangling-citation",
+   "reason": "`prepare_exec_for_file` does not exist anywhere in Flask; the function this test exercises is prepare_import (cli.py:200). A renamed function the docstring still names."
+  },
+  {
+   "repository": "hackingtool",
+   "commit": "9b92b6156ddc5ff87bf0fa592d81c333a88d1c78",
+   "path": "scripts/discover_tools.py",
+   "line": 18,
+   "name": "lab_safe_notes",
+   "verdict": "false_positive",
+   "class": "data-key-or-value: a configuration key, protocol field, dictionary key or string value, not a code entity",
+   "reason": "`lab_safe_notes` is a field of the YAML catalog entries (148 occurrences in the tree)."
+  },
+  {
+   "repository": "keras",
+   "commit": "5f5bf6f3ebfdbd3cc08c72f4ed16591263cbc9bd",
+   "path": "keras/src/ops/numpy.py",
+   "line": 6539,
+   "name": "NaN",
+   "verdict": "false_positive",
+   "class": "prose-name: a shape dimension, mathematical symbol or descriptive name, not a code entity",
+   "reason": "`NaN` is a floating-point value."
+  },
+  {
+   "repository": "localstack",
+   "commit": "8b9a79f05846835cf4dff63ab7eefdde9df83783",
+   "path": "localstack-core/localstack/utils/sync.py",
+   "line": 245,
+   "name": "delete_file()",
+   "verdict": "false_positive",
+   "class": "example-or-placeholder: an illustrative name in an example",
+   "reason": "`delete_file()` is defined in the docstring's own example code."
+  },
+  {
+   "repository": "manim",
+   "commit": "01030ac5d23bc294ccb93cbfcda260f2d20dda62",
+   "path": "manimlib/scene/scene_embed.py",
+   "line": 154,
+   "name": "exit_raise",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`exit_raise` is an IPython line magic, invoked as run_line_magic(\"exit_raise\", \"\")."
+  },
+  {
+   "repository": "models",
+   "commit": "4d7bdd8c170ee90850f2f9ccef0f6d19b817de35",
+   "path": "research/object_detection/model_lib.py",
+   "line": 948,
+   "name": "EvalSpecs",
+   "verdict": "false_positive",
+   "class": "prose-name: a shape dimension, mathematical symbol or descriptive name, not a code entity",
+   "reason": "`EvalSpecs` is the plural of TensorFlow's tf.estimator.EvalSpec, used in prose."
+  },
+  {
+   "repository": "scrapy",
+   "commit": "1bd839b57ddb614664a179b6213f49579bdfd3da",
+   "path": "tests/test_contracts.py",
+   "line": 225,
+   "name": "scrapy.org",
+   "verdict": "false_positive",
+   "class": "url-or-address: a host name or e-mail domain read as a dotted module path",
+   "reason": "`scrapy.org` is the host of an @url contract line."
+  },
+  {
+   "repository": "transformers",
+   "commit": "e8ea728a3eeeb903e77c7d1bd29267c80a1be71f",
+   "path": "src/transformers/exporters/exporter_executorch.py",
+   "line": 236,
+   "name": "batched_mm",
+   "verdict": "false_positive",
+   "class": "data-key-or-value: a configuration key, protocol field, dictionary key or string value, not a code entity",
+   "reason": "`batched_mm` is an experts-implementation string value, passed as set_experts_implementation(\"batched_mm\")."
+  },
+  {
+   "repository": "youtube-dl",
+   "commit": "956b8c585591b401a543e409accb163eeaaa1193",
+   "path": "youtube_dl/extractor/generic.py",
+   "line": 350,
+   "name": "test.appspot.com",
+   "verdict": "false_positive",
+   "class": "url-or-address: a host name or e-mail domain read as a dotted module path",
+   "reason": "`test.appspot.com` is the tail of a host name, dash-mse-test.appspot.com."
+  },
+  {
+   "repository": "yt-dlp",
+   "commit": "5d6b8c8cd19785c3086ae3a9ec618c45e25eb3bc",
+   "path": "yt_dlp/extractor/anvato.py",
+   "line": 230,
+   "name": "et()",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`et()` is a function in the third-party anvplayer.min.js."
+  },
+  {
+   "repository": "ansible",
+   "commit": "c5ecb46c3f8c135a76ee86584f4b77b50184e5a6",
+   "path": "test/units/module_utils/basic/test_set_mode_if_different.py",
+   "line": 2,
+   "name": "ansible.com",
+   "verdict": "false_positive",
+   "class": "url-or-address: a host name or e-mail domain read as a dotted module path",
+   "reason": "`ansible.com` is the domain of an author's e-mail address."
+  },
+  {
+   "repository": "django",
+   "commit": "c9eb16a87e60c305fb3651459639f647cce498db",
+   "path": "tests/model_inheritance_regress/tests.py",
+   "line": 54,
+   "name": "narrow()",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`narrow()` names the CORBA narrow operation as an analogy."
+  },
+  {
+   "repository": "fastapi",
+   "commit": "4ea76759a615754a070b08eb218c66e1ee1b12c6",
+   "path": "fastapi/param_functions.py",
+   "line": 307,
+   "name": "fastapi.tiangolo.com",
+   "verdict": "false_positive",
+   "class": "url-or-address: a host name or e-mail domain read as a dotted module path",
+   "reason": "`fastapi.tiangolo.com` is the documentation host inside a Markdown link."
+  },
+  {
+   "repository": "flask",
+   "commit": "6a2f545bfd8ed31e19066a299296917e034aca58",
+   "path": "src/flask/sansio/app.py",
+   "line": 381,
+   "name": "flask_foo",
+   "verdict": "false_positive",
+   "class": "example-or-placeholder: an illustrative name in an example",
+   "reason": "`flask_foo` is the example module of a hypothetical Flask-Foo extension."
+  },
+  {
+   "repository": "keras",
+   "commit": "5f5bf6f3ebfdbd3cc08c72f4ed16591263cbc9bd",
+   "path": "keras/src/ops/ops_test.py",
+   "line": 247,
+   "name": "_foo",
+   "verdict": "false_positive",
+   "class": "example-or-placeholder: an illustrative name in an example",
+   "reason": "`_foo` is a placeholder for the naming convention of op function foo."
+  },
+  {
+   "repository": "localstack",
+   "commit": "8b9a79f05846835cf4dff63ab7eefdde9df83783",
+   "path": "localstack-core/localstack/state/pickle.py",
+   "line": 8,
+   "name": "Foo()",
+   "verdict": "false_positive",
+   "class": "example-or-placeholder: an illustrative name in an example",
+   "reason": "`Foo()` is a placeholder class in a usage example."
+  },
+  {
+   "repository": "manim",
+   "commit": "01030ac5d23bc294ccb93cbfcda260f2d20dda62",
+   "path": "manimlib/mobject/svg/text_mobject.py",
+   "line": 495,
+   "name": "CairoText",
+   "verdict": "true_positive",
+   "class": "dangling-citation",
+   "reason": "`CairoText` exists nowhere in this repository or in manimpango; the docstring was carried over from a codebase that had that class. A reader looking for it here finds nothing."
+  },
+  {
+   "repository": "models",
+   "commit": "4d7bdd8c170ee90850f2f9ccef0f6d19b817de35",
+   "path": "research/object_detection/data_decoders/tf_example_decoder.py",
+   "line": 78,
+   "name": "TFExample",
+   "verdict": "false_positive",
+   "class": "prose-name: a shape dimension, mathematical symbol or descriptive name, not a code entity",
+   "reason": "`TFExample` is prose for TensorFlow's tf.train.Example record."
+  },
+  {
+   "repository": "scrapy",
+   "commit": "1bd839b57ddb614664a179b6213f49579bdfd3da",
+   "path": "scrapy/utils/python.py",
+   "line": 202,
+   "name": "ForwardRef",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`ForwardRef` is the standard library's annotationlib/typing ForwardRef, named without its module."
+  },
+  {
+   "repository": "transformers",
+   "commit": "e8ea728a3eeeb903e77c7d1bd29267c80a1be71f",
+   "path": "src/transformers/training_args.py",
+   "line": 651,
+   "name": "broadcast_buffers",
+   "verdict": "false_positive",
+   "class": "data-key-or-value: a configuration key, protocol field, dictionary key or string value, not a code entity",
+   "reason": "`broadcast_buffers` is a DistributedDataParallel keyword, passed as ddp_kwargs[\"broadcast_buffers\"]."
+  },
+  {
+   "repository": "youtube-dl",
+   "commit": "956b8c585591b401a543e409accb163eeaaa1193",
+   "path": "youtube_dl/extractor/slideslive.py",
+   "line": 86,
+   "name": "m3u8_native",
+   "verdict": "false_positive",
+   "class": "data-key-or-value: a configuration key, protocol field, dictionary key or string value, not a code entity",
+   "reason": "`m3u8_native` is a protocol string value used throughout the downloader."
+  },
+  {
+   "repository": "yt-dlp",
+   "commit": "5d6b8c8cd19785c3086ae3a9ec618c45e25eb3bc",
+   "path": "yt_dlp/extractor/anvato.py",
+   "line": 230,
+   "name": "getVideoJSON()",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`getVideoJSON()` is a function in the third-party anvplayer.min.js."
+  },
+  {
+   "repository": "ansible",
+   "commit": "c5ecb46c3f8c135a76ee86584f4b77b50184e5a6",
+   "path": "test/lib/ansible_test/_internal/classification/python.py",
+   "line": 226,
+   "name": "a.b.not_init",
+   "verdict": "false_positive",
+   "class": "example-or-placeholder: an illustrative name in an example",
+   "reason": "`a.b.not_init` is an example module path in a comment illustrating path conversion."
+  },
+  {
+   "repository": "django",
+   "commit": "c9eb16a87e60c305fb3651459639f647cce498db",
+   "path": "tests/template_tests/syntax_tests/test_filter_syntax.py",
+   "line": 232,
+   "name": "silent_variable_attribute",
+   "verdict": "true_positive",
+   "class": "dangling-citation",
+   "reason": "`silent_variable_attribute` exists nowhere in Django; the attribute the template engine reads is silent_variable_failure (template/base.py:1040). The docstring names it wrongly."
+  },
+  {
+   "repository": "fastapi",
+   "commit": "4ea76759a615754a070b08eb218c66e1ee1b12c6",
+   "path": "fastapi/param_functions.py",
+   "line": 2439,
+   "name": "fastapi.tiangolo.com",
+   "verdict": "false_positive",
+   "class": "url-or-address: a host name or e-mail domain read as a dotted module path",
+   "reason": "`fastapi.tiangolo.com` is the documentation host inside a Markdown link."
+  },
+  {
+   "repository": "flask",
+   "commit": "6a2f545bfd8ed31e19066a299296917e034aca58",
+   "path": "src/flask/sansio/scaffold.py",
+   "line": 419,
+   "name": "provide_automatic_methods",
+   "verdict": "true_positive",
+   "class": "dangling-citation",
+   "reason": "`provide_automatic_methods` exists nowhere in Flask; add_url_rule reads view_func.provide_automatic_options (sansio/app.py:634). The docstring names an attribute the code never reads."
+  },
+  {
+   "repository": "keras",
+   "commit": "5f5bf6f3ebfdbd3cc08c72f4ed16591263cbc9bd",
+   "path": "keras/src/ops/nn.py",
+   "line": 1519,
+   "name": "num_input_channels",
+   "verdict": "false_positive",
+   "class": "prose-name: a shape dimension, mathematical symbol or descriptive name, not a code entity",
+   "reason": "`num_input_channels` names a kernel dimension in a shape description."
+  },
+  {
+   "repository": "localstack",
+   "commit": "8b9a79f05846835cf4dff63ab7eefdde9df83783",
+   "path": "localstack-core/localstack/aws/forwarder.py",
+   "line": 268,
+   "name": "authPart",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`authPart` is a botocore field, as the comment says."
+  },
+  {
+   "repository": "manim",
+   "commit": "01030ac5d23bc294ccb93cbfcda260f2d20dda62",
+   "path": "manimlib/mobject/svg/text_mobject.py",
+   "line": 353,
+   "name": "line_height",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`line_height` is a Pango markup attribute, set as the string key \"line_height\"."
+  },
+  {
+   "repository": "models",
+   "commit": "4d7bdd8c170ee90850f2f9ccef0f6d19b817de35",
+   "path": "official/projects/bigbird/recompute_grad.py",
+   "line": 85,
+   "name": "XLAControlFlowContext",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`XLAControlFlowContext` is a TensorFlow-internal class, with a link to TensorFlow's source above."
+  },
+  {
+   "repository": "scrapy",
+   "commit": "1bd839b57ddb614664a179b6213f49579bdfd3da",
+   "path": "tests/test_contracts.py",
+   "line": 72,
+   "name": "scrapy.org",
+   "verdict": "false_positive",
+   "class": "url-or-address: a host name or e-mail domain read as a dotted module path",
+   "reason": "`scrapy.org` is the host of an @url contract line."
+  },
+  {
+   "repository": "transformers",
+   "commit": "e8ea728a3eeeb903e77c7d1bd29267c80a1be71f",
+   "path": "src/transformers/models/axk2/modular_axk2.py",
+   "line": 196,
+   "name": "GatedNormWrapper",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`GatedNormWrapper` is a Megatron class, named as the origin of the design."
+  },
+  {
+   "repository": "youtube-dl",
+   "commit": "956b8c585591b401a543e409accb163eeaaa1193",
+   "path": "youtube_dl/extractor/openload.py",
+   "line": 191,
+   "name": "saveAndExit()",
+   "verdict": "false_positive",
+   "class": "external-system: names a function, class or field of another program or library the passage is about",
+   "reason": "`saveAndExit()` is a JavaScript function defined in the repository's PhantomJS template string."
+  },
+  {
+   "repository": "yt-dlp",
+   "commit": "5d6b8c8cd19785c3086ae3a9ec618c45e25eb3bc",
+   "path": "yt_dlp/networking/common.py",
+   "line": 209,
+   "name": "keep_header_casing",
+   "verdict": "false_positive",
+   "class": "data-key-or-value: a configuration key, protocol field, dictionary key or string value, not a code entity",
+   "reason": "`keep_header_casing` is a request-extension key, used as extensions={'keep_header_casing': True}."
+  }
+ ]
+}

@@ -12,6 +12,16 @@ stands, read the [README](README.md); if you want what is coming, the
 
 ## Unreleased
 
+- **The pre-push gate runs affected tests only.** The Mac gate now verifies
+  the tests a change reaches, selected by `tools/affected_tests.py` and its
+  data file; the full suite and 92% coverage floor run in the scheduled run.
+
+- **Complete findings survive display caps (D240).** Reports keep the readable
+  display lists at their existing lengths and put rows beyond a cap under the
+  optional top-level `beyond_display_cap` key, so SARIF, baselines, recurrence
+  and `--fail-on-new` see the complete finding population. Displays say when
+  they show only part of a list. Scores and summaries do not move.
+
 - **Swift test files are read as tests (D238).** A file named `FooTests.swift` or
   `FooTest.swift`, and any `.swift` file inside a folder ending in `Tests` (an
   Xcode test target such as `MaccyTests/`), now counts as test code. Before this,
@@ -2621,8 +2631,8 @@ Nine defects, filed as D112–D120 with the mutation that reproduces each:
 - **Python was scored against its own comments and strings** (D112). The
   flagship language, and the one most of the calibration corpus is
   measured through, was the one language handed *raw* lines while every
-  other received a masked copy. A branchless four-line function scored
-  4. Masking now uses `tokenize`, CPython's own lexer, so the language
+  other received a masked copy. A branchless four-line function scored 4.
+  Masking now uses `tokenize`, CPython's own lexer, so the language
   decides what a string is rather than a pattern written from memory.
 - **Python's boolean operators were never counted** (D113). The pattern
   looked for `&&` and `||`, in a language that spells them `and` and
@@ -3909,8 +3919,8 @@ of, and claims fixed-form.
 
 Audited **fortran-lang/stdlib** — 640 Fortran files, 488 scanned. Ranges
 land exactly: `add_log_unit` is reported at lines 260-404, and the source
-has `subroutine add_log_unit` on 260 and `end subroutine add_log_unit` on
-404. Complexity agrees with lizard on 4 of 5 procedures in a real file;
+has `subroutine add_log_unit` on 260 and `end subroutine add_log_unit` on 404.
+Complexity agrees with lizard on 4 of 5 procedures in a real file;
 the fifth is ours at 16 against lizard's 10, and all 15 decisions are
 enumerable in the source — 13 `if`s, two `do`s and one `.or.` — so the
 difference is lizard under-counting single-line `if (…) return`.

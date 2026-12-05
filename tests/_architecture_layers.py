@@ -31,6 +31,11 @@ PACKAGE = ROOT / "src" / "maintainability_audit"
 # Keeping the foundation spawners in one layer is what makes the
 # analyzer half of that rule checkable.
 FOUNDATIONS = {"_metrics_types", "_masking", "_hotspots", "_scan_history", "config",
+               # Split from `_metrics_types` and `_scan_history` at the
+               # size line, and foundations for the same reasons they are:
+               # which files are tests or source, and the stored record
+               # shape, both with no internal imports.
+               "_source_kinds", "_scan_record",
                # `_grammar` answers "how many are we talking about" for a
                # sentence built from a measured population. A foundation
                # because both the scorer (the corpus note) and the skins
@@ -86,6 +91,10 @@ FOUNDATIONS = {"_metrics_types", "_masking", "_hotspots", "_scan_history", "conf
                # ADR 009's structured identity and matching relation is a
                # foundation shared by the gate, recurrence and presentation.
                "_finding_match",
+               # `_display_caps` says how long each report list is shown and
+               # keeps the rows past it (D240). Every consumer of the complete
+               # finding set reads it, from the gate to the renderers.
+               "_display_caps",
                # `_runner` sits beside `git_tools`: both spawn processes and
                # import nothing internal. `_catalog` is analyzer selection
                # data -- a leaf that reads the shipped catalog and nothing
@@ -138,7 +147,7 @@ SCANNERS = {"metrics", "_discovery", "_practice", "duplication", "deadcode", "id
             # Path pairing and TDD-shaped constructs. Not chronology.
             "_test_pairing",
             "_test_honesty",
-            "_spectables",
+            "_spectables", "_account_switch",
             # Reads build manifests to name the command that runs the tests.
             # A scanner because it reads the tree; it never runs anything,
             # and it only ever supplies a setup question's default.
@@ -260,6 +269,11 @@ PRESENTATION = {"renderers", "prompts", "sarif", "baseline", "_evidence_view",
                 # `_html_view`, and presentation for the same reason:
                 # it renders what the report already holds.
                 "_prompt_sections",
+                # `_prompt_finding_sections` holds the per-class lists with
+                # their own caveat (near-duplicates, dead code, competing
+                # libraries), split from `_prompt_sections` at the
+                # file-size line. It renders what the report holds.
+                "_prompt_finding_sections",
                 # `_attestation` composes the conformance and ratchet
                 # records into one artifact. Presentation because it
                 # renders what the report already holds, and like every
@@ -360,6 +374,10 @@ ENTRY = {"cli", "__main__", "mcp_server", "_first_run", "_mcp_setup", "_mcp_audi
          "_gates",
          "_grant_ledger", "_setup_persist", "_setup_errors",
          "_skill_install", "_mcp_gate", "_mcp_resources",
+         # The remediation loop an MCP audit runs after the report exists:
+         # record the scan, read the series back, the baseline. Split from
+         # `_mcp_audit` at the size line, and entry for the same reason.
+         "_mcp_loop",
          # --update / --install-updater (D230): an operator action that
          # installs and exits, entry beside `_skill_install`.
          "_self_update",

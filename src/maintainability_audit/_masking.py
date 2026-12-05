@@ -65,6 +65,42 @@ def _blank(text: str) -> str:
     return " " * len(text)
 
 
+def _regex_literal_in(gap: str) -> re.Match[str] | None:
+    """The regex literal in ``gap``, when it sits where a value may begin."""
+    found = _REGEX_RE.search(gap)
+    if found is not None and _value_may_begin(gap[: found.start()]):
+        return found
+    return None
+
+
+def _consume_token(
+    text: str, match: re.Match[str], parts: list[str]
+) -> tuple[int, tuple[bool, bool] | None]:
+    """Blank one comment or string token into ``parts``.
+
+    Returns where scanning resumes, and the ``(in_block_comment,
+    in_template)`` state when the token runs to the end of the line, so
+    the caller knows the line is finished. Held apart from the scan so
+    each kind of token is one branch here rather than a nested exit in
+    the loop.
+    """
+    token = match.group(0)
+    if token == "//":
+        parts.append(_blank(text[match.start() :]))
+        return len(text), (False, False)
+    if token == "/*":
+        stop = text.find("*/", match.end())
+        if stop < 0:
+            parts.append(_blank(text[match.start() :]))
+            return len(text), (True, False)
+        parts.append(_blank(text[match.start() : stop + 2]))
+        return stop + 2, None
+    parts.append(_blank(token))
+    if token.startswith("`") and not token.endswith("`", 1):
+        return match.end(), (False, True)
+    return match.end(), None
+
+
 def _mask_code(text: str) -> tuple[str, bool, bool]:
     """Blank comments and string literals in one line of open code.
 
@@ -78,40 +114,21 @@ def _mask_code(text: str) -> tuple[str, bool, bool]:
     position = 0
     while True:
         match = _TOKEN_RE.search(text, position)
-        if match is None:
-            tail = text[position:]
-            gap = _REGEX_RE.search(tail)
-            if gap is not None and _value_may_begin(tail[: gap.start()]):
-                parts.append(tail[: gap.start()])
-                parts.append(_blank(gap.group(0)))
-                position = position + gap.end()
-                continue
-            parts.append(tail)
-            return "".join(parts), False, False
-        before = text[position : match.start()]
-        token = match.group(0)
+        before = text[position : match.start() if match else len(text)]
         # A regex literal starting before this token would swallow it,
         # so look for one in the gap first.
-        gap = _REGEX_RE.search(before)
-        if gap is not None and _value_may_begin(before[: gap.start()]):
-            parts.append(before[: gap.start()])
-            parts.append(_blank(gap.group(0)))
-            position = position + gap.end()
+        regex = _regex_literal_in(before)
+        if regex is not None:
+            parts.append(before[: regex.start()])
+            parts.append(_blank(regex.group(0)))
+            position += regex.end()
             continue
         parts.append(before)
-        position = match.end()
-        if token == "//":
-            return "".join(parts) + _blank(text[match.start() :]), False, False
-        if token == "/*":
-            stop = text.find("*/", position)
-            if stop < 0:
-                return "".join(parts) + _blank(text[match.start() :]), True, False
-            parts.append(_blank(text[match.start() : stop + 2]))
-            position = stop + 2
-            continue
-        parts.append(_blank(token))
-        if token.startswith("`") and not token.endswith("`", 1):
-            return "".join(parts), False, True
+        if match is None:
+            return "".join(parts), False, False
+        position, carried = _consume_token(text, match, parts)
+        if carried is not None:
+            return "".join(parts), *carried
 
 
 def _mask_line(line: str, in_block: bool, in_template: bool) -> tuple[str, bool, bool]:
@@ -361,39 +378,45 @@ def _blank_fstring_literals(rows: list[list[str]], token: object) -> None:
 
     `{{` and `}}` are escaped braces and hold nothing.
     """
-    (first, start), (_last, _end) = token.start, token.end
+    line, column = token.start
     text = token.string
-    line, column = first, start
     depth = 0
     index = 0
     while index < len(text):
-        char = text[index]
-        pair = text[index:index + 2]
-        if pair in ("{{", "}}"):
-            keep = False
-            step = 2
-        elif char == "{":
-            depth += 1
-            keep = False
-            step = 1
-        elif char == "}":
-            depth = max(0, depth - 1)
-            keep = False
-            step = 1
-        else:
-            keep = depth > 0
-            step = 1
-        for offset in range(step):
+        keep, step, depth = _fstring_step(text, index, depth)
+        for char in text[index:index + step]:
             if char == "\n":
                 line += 1
                 column = 0
                 continue
-            if not keep and line - 1 < len(rows) and column < len(rows[line - 1]):
-                rows[line - 1][column] = " "
+            if not keep:
+                _blank_cell(rows, line, column)
             column += 1
-            if offset + 1 < step:
-                char = text[index + offset + 1]
         index += step
+
+
+def _fstring_step(text: str, index: int, depth: int) -> tuple[bool, int, int]:
+    """``(keep, width, depth)`` for the f-string character at ``index``.
+
+    An escaped brace is two characters wide and changes nothing; a real
+    brace moves the depth and is itself not code; everything else is
+    code exactly when it sits inside braces. The depth is clamped at
+    zero so a stray `}` cannot push later prose into "kept".
+    """
+    if text[index:index + 2] in ("{{", "}}"):
+        return False, 2, depth
+    char = text[index]
+    if char == "{":
+        return False, 1, depth + 1
+    if char == "}":
+        return False, 1, max(0, depth - 1)
+    return depth > 0, 1, depth
+
+
+def _blank_cell(rows: list[list[str]], line: int, column: int) -> None:
+    """Blank one 1-based-line position, ignoring one the rows do not hold."""
+    if line - 1 < len(rows) and column < len(rows[line - 1]):
+        rows[line - 1][column] = " "
 
 
 def _blanked_token_types(tokenize: object) -> set[int]:

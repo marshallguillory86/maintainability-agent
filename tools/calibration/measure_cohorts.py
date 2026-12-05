@@ -248,7 +248,7 @@ def compare(results: dict[str, list[dict]], baseline: str) -> dict[str, dict]:
     return comparisons
 
 
-def main() -> int:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cohorts", nargs="+", help="Cohort files from select_authored.py.")
     parser.add_argument("--include-corpus", action="store_true", help="Also measure the mature reference corpus.")
@@ -259,42 +259,40 @@ def main() -> int:
     # script exists for, absent from the output with only a one-line note.
     parser.add_argument("--baseline", default="human", help="Cohort the others are tested against.")
     parser.add_argument("--out", default=str(Path(__file__).with_name("cohorts.json")))
-    args = parser.parse_args()
+    return parser
 
-    sources = [Path(p) for p in args.cohorts]
-    if args.include_corpus:
-        sources.append(CORPUS)
 
-    # Check the baseline exists *before* cloning anything. This ran for an
-    # hour once and then reported no significance tests at all, because
-    # the label did not match — the one output the script exists to
-    # produce, missing, discovered at the end.
+def _baseline_is_missing(baseline: str, sources: list[Path]) -> bool:
+    """Whether the control cohort is absent, checked *before* cloning anything.
+
+    This ran for an hour once and then reported no significance tests at
+    all, because the label did not match — the one output the script
+    exists to produce, missing, discovered at the end.
+    """
     labels = [load_cohort(source)[0] for source in sources]
-    if args.baseline not in labels:
-        print(f"baseline {args.baseline!r} is not among the cohorts {labels}; nothing to compare against")
-        return 1
+    if baseline in labels:
+        return False
+    print(f"baseline {baseline!r} is not among the cohorts {labels}; nothing to compare against")
+    return True
 
-    cache_dir = Path(args.cache_dir) if args.cache_dir else Path(tempfile.mkdtemp(prefix="ma-cohorts-"))
-    cache_dir.mkdir(parents=True, exist_ok=True)
 
+def _measure_all(sources: list[Path], cache_dir: Path) -> dict[str, list[dict]]:
+    """Every cohort that measured at least one repository, by label."""
     results: dict[str, list[dict]] = {}
     for source in sources:
         label, measured = measure_cohort(source, cache_dir)
         if measured:
             results[label] = measured
+    return results
 
-    if not results:
-        print("no repos could be measured (network unavailable?)")
-        return 1
 
-    print_table(results)
-    comparisons = compare(results, args.baseline)
-
-    Path(args.out).write_text(
+def _write_report(out: str, baseline: str, results: dict[str, list[dict]],
+                  comparisons: dict[str, dict]) -> None:
+    Path(out).write_text(
         json.dumps(
             {
                 "measured_on": datetime.now(UTC).date().isoformat(),
-                "baseline": args.baseline,
+                "baseline": baseline,
                 "note": (
                     "ai-assisted vs recent-human isolates authorship; either against mature-oss "
                     "confounds authorship with maturity and project type."
@@ -313,6 +311,28 @@ def main() -> int:
         + "\n",
         encoding="utf-8",
     )
+
+
+def main() -> int:
+    args = _parser().parse_args()
+
+    sources = [Path(p) for p in args.cohorts]
+    if args.include_corpus:
+        sources.append(CORPUS)
+    if _baseline_is_missing(args.baseline, sources):
+        return 1
+
+    cache_dir = Path(args.cache_dir) if args.cache_dir else Path(tempfile.mkdtemp(prefix="ma-cohorts-"))
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    results = _measure_all(sources, cache_dir)
+    if not results:
+        print("no repos could be measured (network unavailable?)")
+        return 1
+
+    print_table(results)
+    comparisons = compare(results, args.baseline)
+    _write_report(args.out, args.baseline, results, comparisons)
     print(f"\nwrote {args.out}")
     return 0
 

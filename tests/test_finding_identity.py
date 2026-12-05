@@ -12,6 +12,7 @@ the one case that was reported. ADR 009.
 
 from __future__ import annotations
 
+import ast
 import json
 import subprocess
 from pathlib import Path
@@ -51,6 +52,40 @@ def _commit(root: Path) -> None:
 
 def _fingerprints(root: Path) -> set[str]:
     return finding_fingerprints(build_report(root, load_config(None)))
+
+
+def _hardcoded_ordinal_in_call(node: ast.Call, module: Path) -> str | None:
+    func = node.func
+    name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+    if name not in {"declaration_fingerprint", "risk_fingerprint"}:
+        return None
+    literals = [
+        arg.value for arg in node.args
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, int)
+    ]
+    if literals:
+        return f"{module.name}:{node.lineno} {name}(..., {literals[0]})"
+    return None
+
+
+def _hardcoded_ordinals_in_module(module: Path) -> list[str]:
+    offenders: list[str] = []
+    tree = ast.parse(module.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        offender = _hardcoded_ordinal_in_call(node, module)
+        if offender:
+            offenders.append(offender)
+    return offenders
+
+
+def _hardcoded_ordinals(package: Path) -> list[str]:
+    offenders: list[str] = []
+    for module in sorted(package.glob("*.py")):
+        if module.name != "_identity.py":
+            offenders.extend(_hardcoded_ordinals_in_module(module))
+    return offenders
 
 
 @pytest.mark.parametrize("inserted", [1, 5, 40, 200])
@@ -314,29 +349,8 @@ def test_no_module_hardcodes_an_ordinal() -> None:
     `declaration_identities` / `risk_identities` — look the identity up,
     do not derive it.
     """
-    import ast
-
     package = Path(__file__).resolve().parents[1] / "src" / "maintainability_audit"
-    builders = {"declaration_fingerprint", "risk_fingerprint"}
-    offenders: list[str] = []
-
-    for module in sorted(package.glob("*.py")):
-        if module.name == "_identity.py":
-            continue
-        tree = ast.parse(module.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            func = node.func
-            name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
-            if name not in builders:
-                continue
-            literals = [
-                arg.value for arg in node.args
-                if isinstance(arg, ast.Constant) and isinstance(arg.value, int)
-            ]
-            if literals:
-                offenders.append(f"{module.name}:{node.lineno} {name}(..., {literals[0]})")
+    offenders = _hardcoded_ordinals(package)
 
     assert not offenders, (
         "an ordinal was hardcoded instead of computed over the population, "

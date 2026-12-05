@@ -32,6 +32,7 @@ from maintainability_audit._catalog import (  # noqa: E402
     DEPTH_ORDER,
     LICENSE_POLICIES,
     PolicyError,
+    Selection,
     decide,
     load_catalog,
     resolve_pool,
@@ -62,7 +63,7 @@ def _explain(slug: str, settings: dict[str, object]) -> int:
     return 0
 
 
-def main() -> int:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=CONFIG)
     parser.add_argument("--depth", choices=DEPTH_ORDER)
@@ -70,8 +71,38 @@ def main() -> int:
                         choices=sorted(LICENSE_POLICIES))
     parser.add_argument("--concerns", help="comma-separated: " + ",".join(CONCERNS) + ", or all")
     parser.add_argument("--explain", metavar="SLUG", help="why one tool is in or out")
-    args = parser.parse_args()
+    return parser
 
+
+def _print_settings(config_path: Path, settings: dict[str, object]) -> None:
+    """The effective policy, with only the deny and allow lists that are set."""
+    print(f"config      : {config_path.name}")
+    print(f"concerns    : {', '.join(settings['concerns'])}")
+    print(f"depth       : {settings['depth']}")
+    print(f"policy      : {settings['license_policy']} -> "
+          f"{list(LICENSE_POLICIES[settings['license_policy']])}")
+    for field in ("deny_tools", "deny_license_classes", "deny_concerns", "allow_tools"):
+        if settings[field]:
+            print(f"{field:<12}: {settings[field]}")
+
+
+def _print_decisions(pool: list[dict[str, object]], decisions: list[Selection]) -> None:
+    """The selected tools by name, then the excluded ones grouped by reason."""
+    print(f"\nWOULD RUN ({len(pool)}):")
+    for selection in sorted((d for d in decisions if d.selected), key=lambda d: d.slug):
+        print(f"  {selection.slug:<16} {selection.reason}")
+
+    grouped: dict[str, list[str]] = defaultdict(list)
+    for selection in decisions:
+        if not selection.selected:
+            grouped[selection.reason].append(selection.slug)
+    print(f"\nexcluded ({sum(len(v) for v in grouped.values())}), by reason:")
+    for reason, slugs in sorted(grouped.items(), key=lambda kv: -len(kv[1])):
+        print(f"  {len(slugs):>4}  {reason}")
+
+
+def main() -> int:
+    args = _parser().parse_args()
     config = _config(args.config, {
         "depth": args.depth,
         "license_policy": args.license_policy,
@@ -87,26 +118,8 @@ def main() -> int:
         print(f"config error: {error}")
         return 2
 
-    print(f"config      : {args.config.name}")
-    print(f"concerns    : {', '.join(settings['concerns'])}")
-    print(f"depth       : {settings['depth']}")
-    print(f"policy      : {settings['license_policy']} -> "
-          f"{list(LICENSE_POLICIES[settings['license_policy']])}")
-    for field in ("deny_tools", "deny_license_classes", "deny_concerns", "allow_tools"):
-        if settings[field]:
-            print(f"{field:<12}: {settings[field]}")
-
-    print(f"\nWOULD RUN ({len(pool)}):")
-    for selection in sorted((d for d in decisions if d.selected), key=lambda d: d.slug):
-        print(f"  {selection.slug:<16} {selection.reason}")
-
-    grouped: dict[str, list[str]] = defaultdict(list)
-    for selection in decisions:
-        if not selection.selected:
-            grouped[selection.reason].append(selection.slug)
-    print(f"\nexcluded ({sum(len(v) for v in grouped.values())}), by reason:")
-    for reason, slugs in sorted(grouped.items(), key=lambda kv: -len(kv[1])):
-        print(f"  {len(slugs):>4}  {reason}")
+    _print_settings(args.config, settings)
+    _print_decisions(pool, decisions)
     return 0
 
 

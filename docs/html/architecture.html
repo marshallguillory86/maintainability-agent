@@ -32,6 +32,7 @@
     _setup_persist[&quot;_setup_persist&quot;]
     _setup_errors[&quot;_setup_errors&quot;]
     _mcp_audit[&quot;_mcp_audit&quot;]
+    _mcp_loop[&quot;_mcp_loop&quot;]
     _mcp_gate[&quot;_mcp_gate&quot;]
     _mcp_resources[&quot;_mcp_resources&quot;]
     _mcp_grants[&quot;_mcp_grants&quot;]
@@ -49,6 +50,7 @@
     renderers[&quot;renderers&quot;]
     prompts[&quot;prompts&quot;]
     _prompt_sections[&quot;_prompt_sections&quot;]
+    _prompt_finding_sections[&quot;_prompt_finding_sections&quot;]
     _hostile_prompt[&quot;_hostile_prompt&quot;]
     sarif[&quot;sarif&quot;]
     baseline[&quot;baseline&quot;]
@@ -119,6 +121,7 @@
     _test_pairing[&quot;_test_pairing&quot;]
     _test_honesty[&quot;_test_honesty&quot;]
     _spectables[&quot;_spectables&quot;]
+    _account_switch[&quot;_account_switch&quot;]
     _test_execution[&quot;_test_execution&quot;]
     _test_commands[&quot;_test_commands&quot;]
   end
@@ -171,6 +174,7 @@
 
   subgraph foundations[&quot;foundations&quot;]
     _metrics_types[&quot;_metrics_types&quot;]
+    _source_kinds[&quot;_source_kinds&quot;]
     _grammar[&quot;_grammar&quot;]
     _masking[&quot;_masking&quot;]
     _hotspots[&quot;_hotspots&quot;]
@@ -183,7 +187,9 @@
     _walk[&quot;_walk&quot;]
     git_tools[&quot;git_tools&quot;]
     _scan_history[&quot;_scan_history&quot;]
+    _scan_record[&quot;_scan_record&quot;]
     _finding_match[&quot;_finding_match&quot;]
+    _display_caps[&quot;_display_caps&quot;]
     instructions[&quot;instructions&quot;]
     _runner[&quot;_runner&quot;]
     _catalog[&quot;_catalog&quot;]
@@ -200,7 +206,7 @@
   scoring --&gt; parsing
   parsing --&gt; foundations
 </code></pre>
-<p><code>_bands</code> sits in scoring because it is rubric data. Declaration and file-size pressures use it (3.2). <code>_finding_match</code> owns structured identity and matching; <code>_identity</code> presents the ordinal labels derived from the report. <code>_user_config</code> owns the XDG user configuration and per-repository seen state; it belongs beside <code>config</code> in foundations. <code>_safe_write</code> is the single way the agent writes into a tree it is auditing — bounded, symlink-refusing, staged and renamed so no existing inode is opened for writing — and sits in foundations for the same reason: every layer that writes must reach it, and it reaches nothing but <code>config</code> (D34). <code>_walk</code> is the single way the agent walks that tree: it never enters <code>.git</code>, never follows a symlinked directory out, and treats a directory that vanished mid-walk as empty, so a worktree git adds during an audit cannot abort it. <code>_semantic</code> classifies type-backed findings; <code>_semantic_ts</code> supplies TypeScript type facts from recordings or an already-installed <code>tsc</code>; <code>_semantic_policy</code> loads the optional checked-in policy.</p>
+<p><code>_bands</code> sits in scoring because it is rubric data. Declaration and file-size pressures use it (3.2). <code>_finding_match</code> owns structured identity and matching; <code>_display_caps</code> owns the report rows past each display cap, and every consumer of the complete finding set reads it; <code>_identity</code> presents the ordinal labels derived from the report. <code>_user_config</code> owns the XDG user configuration and per-repository seen state; it belongs beside <code>config</code> in foundations. <code>_safe_write</code> is the single way the agent writes into a tree it is auditing — bounded, symlink-refusing, staged and renamed so no existing inode is opened for writing — and sits in foundations for the same reason: every layer that writes must reach it, and it reaches nothing but <code>config</code> (D34). <code>_walk</code> is the single way the agent walks that tree: it never enters <code>.git</code>, never follows a symlinked directory out, and treats a directory that vanished mid-walk as empty, so a worktree git adds during an audit cannot abort it. <code>_semantic</code> classifies type-backed findings; <code>_semantic_ts</code> supplies TypeScript type facts from recordings or an already-installed <code>tsc</code>; <code>_semantic_policy</code> loads the optional checked-in policy.</p>
 <p><strong>Chat, MCP, and an interactive CLI TTY are one setup: the same questions.</strong> MCP is the chat transport, not a third questionnaire. <code>_first_run</code> and <code>_mcp_setup</code> are two transports of <code>setup_questions</code>, not two processes. CI and a non-TTY never ask.</p>
 <div class="table-wrap"><table>
 <thead>
@@ -213,8 +219,8 @@
 <tbody>
 <tr>
 <td><strong>foundations</strong></td>
-<td>Data types, config defaults, git invocation, masking primitives, <code>_finding_match</code> (structured identities plus the one matching relation used by gates and recurrence), and <code>_semantic_policy</code></td>
-<td>nothing internal except <code>_finding_match</code> using <code>git_tools</code> for rename evidence</td>
+<td>Data types, config defaults, git invocation, masking primitives, <code>_finding_match</code> (structured identities plus the one matching relation used by gates and recurrence), <code>_display_caps</code> (display lengths and the rows beyond them; other consumers import it), and <code>_semantic_policy</code></td>
+<td>nothing internal except <code>_finding_match</code> using <code>git_tools</code> for rename evidence; <code>_display_caps</code> imports nothing internal</td>
 </tr>
 <tr>
 <td><strong>parsing</strong></td>
@@ -243,7 +249,7 @@
 </tr>
 <tr>
 <td><strong>entry</strong></td>
-<td>Argument parsing, transport, output routing, exit codes, and first-run setup — <strong>one question set</strong>, two transports (<code>_first_run</code> on a CLI TTY, <code>_mcp_setup</code> over MCP elicitation; chat is MCP, not a third set) — and the MCP audit tool itself (<code>_mcp_audit</code>, split from <code>mcp_server</code>) and the D10 root-grant machinery (<code>_mcp_grants</code>, same split; grants are a server boundary, not setup) and the setup/run gate that answers with questions instead of a report (<code>_mcp_gate</code>) and the MCP resources, which answer reads and can never ask (<code>_mcp_resources</code>) and the set of refusals the transport may declare (<code>_mcp_refusals</code>, shared by both seam-binding modules so neither has to import the other) and the packaged-skill sync (<code>_skill_install</code>) and the self-update that installs a newer release and re-syncs that skill (<code>_self_update</code>, D230) and the record of running MCP servers it stops when stale (<code>_mcp_servers</code>, D232) — the one layer where the tool may ask a question</td>
+<td>Argument parsing, transport, output routing, exit codes, and first-run setup — <strong>one question set</strong>, two transports (<code>_first_run</code> on a CLI TTY, <code>_mcp_setup</code> over MCP elicitation; chat is MCP, not a third set) — and the MCP audit tool itself (<code>_mcp_audit</code>, split from <code>mcp_server</code>, with the scan-history and baseline loop it runs after the report in <code>_mcp_loop</code>) and the D10 root-grant machinery (<code>_mcp_grants</code>, same split; grants are a server boundary, not setup) and the setup/run gate that answers with questions instead of a report (<code>_mcp_gate</code>) and the MCP resources, which answer reads and can never ask (<code>_mcp_resources</code>) and the set of refusals the transport may declare (<code>_mcp_refusals</code>, shared by both seam-binding modules so neither has to import the other) and the packaged-skill sync (<code>_skill_install</code>) and the self-update that installs a newer release and re-syncs that skill (<code>_self_update</code>, D230) and the record of running MCP servers it stops when stale (<code>_mcp_servers</code>, D232) — the one layer where the tool may ask a question</td>
 <td>anything below. <code>_gates</code> is the post-audit half of the CLI, split when <code>cli.py</code> crossed the 500-line file gate: it composes from a finished report — did the diff obey its work order, did a dimension slip since the last comparable scan — and turns those into a process exit code. It measures nothing and may not reach scoring</td>
 </tr>
 </tbody>

@@ -53,28 +53,10 @@ def duplicate_blocks(
     source = index_or_new(index)
     seen: dict[tuple[str, ...], list[tuple[str, int]]] = {}
     for path in files:
-        lines = [normalize_for_dup(line) for line in source.lines(path)]
-        # Each useful line keeps its original 1-based source line number.
-        # The index into this filtered list is not a source line: reporting
-        # `idx + 1` pointed a reader at the Nth non-comment line, not line N
-        # of the file, so every duplicate location was off by however many
-        # comments and blanks preceded it (audit of `e88b429`).
-        useful = [
-            (number, line)
-            for number, line in enumerate(lines, start=1)
-            if line and not line.startswith(("//", "#", "/*", "*", '"', "'"))
-        ]
+        useful = _useful_lines(source.lines(path))
         rel = str(path.relative_to(root))
-        for idx in range(0, max(0, len(useful) - block_size + 1)):
-            block = tuple(line for _, line in useful[idx : idx + block_size])
-            if len(set(block)) <= 1:
-                continue
-            # Skip blocks made entirely of low-information lines (bare
-            # identifiers, kwarg passthroughs, pure punctuation). See
-            # ``_is_trivial_dup_line`` docstring for the rationale.
-            if all(_is_trivial_dup_line(item) for item in block):
-                continue
-            seen.setdefault(block, []).append((rel, useful[idx][0]))
+        for block, line in _informative_blocks(useful, block_size):
+            seen.setdefault(block, []).append((rel, line))
 
     occurrences = [
         (block, sorted(set(locs)))
@@ -82,6 +64,46 @@ def duplicate_blocks(
         if len(set(locs)) > 1
     ]
     return _clone_groups(occurrences, block_size)
+
+
+#: A normalised line opening with one of these is a comment or a bare
+#: literal, and carries nothing a clone could share.
+_NOT_CODE_PREFIXES = ("//", "#", "/*", "*", '"', "'")
+
+
+def _useful_lines(raw: list[str]) -> list[tuple[int, str]]:
+    """Normalised code lines, each with its original 1-based line number.
+
+    The index into this filtered list is not a source line: reporting
+    `idx + 1` pointed a reader at the Nth non-comment line, not line N
+    of the file, so every duplicate location was off by however many
+    comments and blanks preceded it (audit of `e88b429`).
+    """
+    lines = [normalize_for_dup(line) for line in raw]
+    return [
+        (number, line)
+        for number, line in enumerate(lines, start=1)
+        if line and not line.startswith(_NOT_CODE_PREFIXES)
+    ]
+
+
+def _informative_blocks(
+    useful: list[tuple[int, str]], block_size: int
+) -> list[tuple[tuple[str, ...], int]]:
+    """Every window of ``block_size`` useful lines worth fingerprinting.
+
+    A window of one repeated line is not a clone, and neither is one made
+    entirely of low-information lines (bare identifiers, kwarg
+    passthroughs, pure punctuation); see ``_is_trivial_dup_line`` for the
+    rationale. Each window carries the source line it starts on.
+    """
+    blocks: list[tuple[tuple[str, ...], int]] = []
+    for idx in range(0, max(0, len(useful) - block_size + 1)):
+        block = tuple(line for _, line in useful[idx : idx + block_size])
+        if len(set(block)) <= 1 or all(_is_trivial_dup_line(item) for item in block):
+            continue
+        blocks.append((block, useful[idx][0]))
+    return blocks
 
 
 def _clone_groups(

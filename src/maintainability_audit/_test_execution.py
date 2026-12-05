@@ -219,13 +219,9 @@ def run_test_suite(root: Path, config: dict[str, Any]) -> dict[str, Any] | None:
     answers = user_config_answers() or {}
     command = opted_in_command(root)
     if not command:
-        return {
-            "command": (config.get("expected_commands") or {}).get("test") or [],
-            "resolved_program": None,
-            "ran": False, "exit_code": None, "passed": False,
-            "detail": _no_command_detail(root),
-            "coverage_percent": None,
-        }
+        return _not_run(
+            (config.get("expected_commands") or {}).get("test") or [],
+            _no_command_detail(root))
     env, argv = _parse_command(command)
     # A whole test suite is legitimately slower than a single analyzer, so
     # it gets its own timeout rather than the 120s analyzer cap that was
@@ -239,11 +235,24 @@ def run_test_suite(root: Path, config: dict[str, Any]) -> dict[str, Any] | None:
         # A command that is only env assignments (or empty) names no
         # program to run. Report it as configured but unrunnable rather
         # than spawning nothing and calling it a pass.
-        return {
-            "command": command, "resolved_program": None,
-            "ran": False, "exit_code": None, "passed": False,
-            "detail": "no program in the configured test command", "coverage_percent": None,
-        }
+        return _not_run(command, "no program in the configured test command")
+    return _execute_suite(root, command, env, argv, timeout)
+
+
+def _not_run(command: Any, detail: str) -> dict[str, Any]:
+    """The suite record for a command that was never spawned."""
+    return {
+        "command": command,
+        "resolved_program": None,
+        "ran": False, "exit_code": None, "passed": False,
+        "detail": detail,
+        "coverage_percent": None,
+    }
+
+
+def _execute_suite(root: Path, command: list[str], env: dict[str, str],
+                   argv: list[str], timeout: int) -> dict[str, Any]:
+    """Spawn the consented command once and record what it did."""
     # Snapshot the artifact's state *before* the run so a pre-existing
     # coverage.xml cannot be mistaken for this run's output.
     before = _coverage_fingerprint(root)

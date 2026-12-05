@@ -8,18 +8,17 @@ and — since D5/D6 — the durable remediation loop: an audit that records
 its scan and the advice it delivered, then reads the series back into
 ``scan_history`` and ``design_review_candidates`` exactly as the CLI
 does. One helper serves both entry points so the two can never disagree
-about the same history file.
+about the same history file. That loop lives in ``_mcp_loop`` since this
+file crossed the size warn line again, and is re-exported from here.
 """
 
 from __future__ import annotations
 
-import json
 import os
 import re
 from pathlib import Path
 from typing import Any
 
-from ._calibration import CALIBRATION_C
 from ._catalog import PRESENTATIONS
 from ._changed_code_policy import failures as policy_failures
 from ._grant_ledger import (
@@ -31,33 +30,30 @@ from ._grant_ledger import (
 )
 from ._grant_ledger import allowed_roots as allowed_roots  # noqa: PLC0414
 from ._grant_ledger import refused_root_grants as refused_root_grants  # noqa: PLC0414
-from ._handoff import prompt_targets
 from ._mcp_gate import _gate
+
+# Redundant aliases on purpose: the loop moved to `_mcp_loop` when this
+# file crossed the size warn line, and the CLI, the resources and the
+# tests keep importing these from here.
+from ._mcp_loop import DEFAULT_BASELINE_PATH as DEFAULT_BASELINE_PATH
+from ._mcp_loop import _baseline_workflow, _record_resolved
+from ._mcp_loop import attach_history_views as attach_history_views
+from ._mcp_loop import record_scan_and_attach as record_scan_and_attach
 from ._operator_reads import refuse_symlinked_route
-from ._recurrence import escalations
 from ._running_version import version_drift
-from ._scan_history import (
-    DEFAULT_HISTORY_PATH,
-    append_scan,
-    read_history,
-    record_of,
-    segments,
-)
+from ._scan_history import DEFAULT_HISTORY_PATH, read_history
 from ._security_work_order import KEY as SECURITY_WORK_ORDER
 from ._stored_grants import (
     StaleStandingGrant,
     refuse_a_stale_standing_grant,
 )
-from ._trends import trend_report
 from ._user_config import mark_repo_seen
-from .baseline import finding_fingerprints
 from .config import (
     CONFIG_FILENAME,
     VERSION,
     analyzers_run_default,
     discovered_config,
     load_config,
-    read_operator_file,
     repository_path,
 )
 from .config import PathNotAllowed as PathNotAllowed  # noqa: PLC0414 - re-export
@@ -81,7 +77,6 @@ class InvalidAuditArgument(ValueError):
     """
 
 
-DEFAULT_BASELINE_PATH = ".maintainability/baseline.json"
 _REVSPEC = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/@^~:+-]*(?:\.{2,3}[A-Za-z0-9._/@^~:+-]+)?")
 
 def _inside(path: Path, roots: tuple[Path, ...]) -> bool:
@@ -227,6 +222,23 @@ def audit_repository(
     gated = _gate(root, config_path, action)
     if gated is not None:
         return gated
+    return _run_audit(
+        root, authorized_roots, config_path, changed_only=changed_only,
+        run_analyzers=run_analyzers, format=format, record_history=record_history,
+        baseline_path=baseline_path, write_baseline=write_baseline,
+        include_prompt=include_prompt, output_path=output_path)
+
+
+def _run_audit(root: Path, authorized_roots: tuple[Path, ...], config_path: str | None, *,
+               changed_only: str | None, run_analyzers: bool | None, format: str | None,
+               record_history: bool | None, baseline_path: str | None,
+               write_baseline: bool, include_prompt: bool,
+               output_path: str | None) -> dict[str, Any]:
+    """Everything `audit_repository` does once the gate has let the call through.
+
+    Split from it so the entry point reads as authorize, gate, run; the
+    arguments arrive exactly as the caller passed them.
+    """
     config = load_config(authorize_config(config_path, root) or discovered_config(root))
     # Resolved before the audit, so a file format with nowhere to go is
     # refused without running anything: the host asks the person where to
@@ -435,129 +447,6 @@ def _top_level_result(report: dict[str, Any], root: Path, status: str,
     if include_prompt:
         result["remediation_prompt"] = render_ai_prompt(report)
     return result
-
-
-def _record_resolved(record_history: bool | None, history_path: Path,
-                     config: dict[str, Any]) -> bool:
-    """The D5 tri-state, resolved: explicit wins, then the standing answers.
-
-    ``None`` records when a series already exists — an existing file
-    appends regardless of any later change of heart in config — or when
-    the persisted first-run consent (``history.record``, decision 4)
-    said yes. Capability never records; only an answer does.
-    """
-    if record_history is not None:
-        return bool(record_history)
-    consent = (config.get("history") or {}).get("record")
-    return history_path.exists() or consent is True
-
-
-def _refuse_clobbering_non_baseline(target: Path) -> None:
-    """A baseline may replace a baseline, and nothing else (D34).
-
-    `baseline_path` arrives from a model on the primary surface, and
-    being inside the granted root was the only check. An audit pointed
-    it at `README.md` and the file became baseline JSON — in a tool
-    whose MCP description and architecture both promise five artifacts
-    and "never source".
-
-    An absent file is fine, and so is one this tool already wrote. Any
-    other existing file is someone's work.
-    """
-    if not target.exists():
-        return
-    try:
-        existing = json.loads(read_operator_file(target))
-    except (OSError, ValueError) as unreadable:
-        raise PathNotAllowed(
-            f"{target} exists and is not a readable baseline "
-            f"({unreadable}); refusing to overwrite it."
-        ) from unreadable
-    if not (isinstance(existing, dict) and "identities" in existing):
-        raise PathNotAllowed(
-            f"{target} exists and is not a baseline; refusing to "
-            "overwrite it. Choose a path that is absent or holds a "
-            "baseline this tool wrote."
-        )
-
-
-def _baseline_workflow(report: dict[str, Any], root: Path,
-                       baseline_path: str | None,
-                       write: bool) -> list[str] | None:
-    """D7: write and/or consult a baseline inside the repository boundary.
-
-    The default location is a standing answer like the history file:
-    once a baseline exists there, every later call reports what is new
-    against it. ``None`` return means no baseline is in play, and the
-    result omits ``new_findings`` rather than publishing an empty claim.
-    Suppression never touches ``gate_passed`` — hard gates stay hard.
-    """
-    from .baseline import findings_not_in_baseline
-    from .baseline import write_baseline as write_baseline_file
-
-    # `repository_path`, not `_resolved`, so the baseline write is bounded
-    # by exactly the guard the history write already had. `_resolved`
-    # resolves and this then bounded the resolved path, so an inward
-    # `.maintainability -> src` symlink kept the target inside the root and
-    # the write landed in source -- the D34 escape history refused and
-    # baseline did not (audit of `e88b429`). `repository_path` refuses a
-    # symlink anywhere on the route and keeps the same boundary check.
-    target = repository_path(root, baseline_path, str(DEFAULT_BASELINE_PATH))
-    if write:
-        _refuse_clobbering_non_baseline(target)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        write_baseline_file(str(target), report)
-    if not target.is_file():
-        return None
-    return sorted(
-        identity.fingerprint
-        for identity in findings_not_in_baseline(report, str(target), root)
-    )
-
-
-def record_scan_and_attach(report: dict[str, Any], config: dict[str, Any],
-                           history_path: Path, root: Path, *,
-                           record: bool, want_targets: bool) -> None:
-    """The loop's honest ordering, shared by both entry points (audit H1).
-
-    The current scan closes recurrence *before* advice is derived: the
-    in-memory record joins the stored series for the views, so a second
-    return escalates on this very report; the prompt then withholds the
-    candidate; and only what the prompt actually asks is recorded as
-    targeted. Append-only holds — the record is appended once, complete.
-    ``want_targets`` is False on the CLI path when no prompt artifact
-    was requested: advice never delivered is never remembered as given.
-    """
-    from dataclasses import replace
-
-    pending = record_of(
-        report, config, VERSION, CALIBRATION_C,
-        tuple(sorted(finding_fingerprints(report))))
-    attach_history_views(report, history_path, root,
-                         pending=pending if record else None)
-    targeted = prompt_targets(report) if want_targets else ()
-    if record:
-        append_scan(history_path, replace(pending, targeted=targeted))
-
-
-def attach_history_views(report: dict[str, Any], history_path: Path,
-                         root: Path, pending: Any = None) -> None:
-    """The durable series, read back into the report — one reader, two doors.
-
-    The CLI and the MCP tool both call this, so the two entry points can
-    never disagree about what one history file says. One report per
-    segment, never one across them: the comparability gate ran first, so
-    nothing here is computed over a change in the instrument. `root`
-    carries git's rename evidence into the escalation matching (ADR 009).
-    """
-    records = read_history(history_path)
-    if pending is not None:
-        records = [*records, pending]
-    series = segments(records)
-    report["scan_history"] = [trend_report(segment) for segment in series]
-    report["design_review_candidates"] = (
-        escalations(series[-1], Path(root)) if series else []
-    )
 
 
 def _finish_result(result: dict[str, Any], format: str, root: Path,

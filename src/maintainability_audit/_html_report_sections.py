@@ -15,6 +15,7 @@ from html import escape
 from typing import Any
 
 from ._coverage_notes import coverage_notes
+from ._display_caps import largest_files_note, showing_of
 from ._evidence_view import test_suite_lines
 from ._grammar import counted
 from ._hotspots import hotspot_cognitive, hotspot_complexity, hotspot_name
@@ -356,6 +357,11 @@ def _environment_section(report: dict[str, Any]) -> list[str]:
     ]
 
 
+def _paragraphs(lines: list[str]) -> list[str]:
+    """A "Showing N of M" note, as the paragraphs HTML needs."""
+    return [f"<p>{escape(line)}</p>" for line in lines if line]
+
+
 def _largest_files_section(report: dict[str, Any]) -> list[str]:
     files = report.get("largest_files") or []
     if not files:
@@ -371,6 +377,7 @@ def _largest_files_section(report: dict[str, Any]) -> list[str]:
     return [
         "<h2>Largest Files</h2>",
         *_table(["File", "Lines", "Status"], rows),
+        *_paragraphs(largest_files_note(report)),
     ]
 
 
@@ -397,4 +404,5 @@ def _hotspots_section(report: dict[str, Any]) -> list[str]:
              "Cognitive", "Status"],
             rows,
         ),
+        *_paragraphs(showing_of(report, "function_hotspots")),
     ]

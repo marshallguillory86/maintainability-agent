@@ -9,13 +9,18 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+import test_authorship_gates
 from test_authorship_gates import (
     EXAMPLE_TERM,
     _require_git,
     _run_gate,
 )
 
-pytest_plugins = ("test_authorship_gates",)
+# The fixture is bound here, not registered through `pytest_plugins`: a test
+# module's plugin list is not honoured when files run by explicit path across
+# workers, which is how the push gate runs the tests a change reaches.
+signed_repo = test_authorship_gates.signed_repo
+
 TREE_GATE = "No private repository's name anywhere in the tree"
 
 

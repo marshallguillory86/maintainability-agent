@@ -1,4 +1,5 @@
-"""Covers existing behaviour: a characterization pins what the code already does before a refactor, so every test here passes at the base by design.
+"""Covers existing behaviour: a characterization pins what the code already
+does before a refactor, so every test here passes at the base by design.
 
 `mask_php_lines` blanks everything outside `<?php … ?>` (and `<?`, `<?=`),
 then hands the result to `mask_lines`. These literals were captured from

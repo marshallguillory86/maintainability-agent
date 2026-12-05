@@ -342,24 +342,32 @@ def mask_php_lines(lines: list[str]) -> list[str]:
     masked: list[str] = []
     inside = False
     for line in lines:
-        out = []
-        position = 0
-        while position < len(line):
-            pattern = _PHP_CLOSE_RE if inside else _PHP_OPEN_RE
-            match = pattern.search(line, position)
-            if match is None:
-                rest = line[position:]
-                out.append(rest if inside else " " * len(rest))
-                position = len(line)
-                break
-            segment = line[position:match.start()]
-            out.append(segment if inside else " " * len(segment))
-            # The tag itself is never code.
-            out.append(" " * len(match.group(0)))
-            inside = not inside
-            position = match.end()
-        masked.append("".join(out))
+        text, inside = _mask_php_line(line, inside)
+        masked.append(text)
     return mask_lines(masked)
+
+
+def _kept_if_inside(text: str, inside: bool) -> str:
+    """`text` as-is inside PHP, blanked to its own length outside it."""
+    return text if inside else " " * len(text)
+
+
+def _mask_php_line(line: str, inside: bool) -> tuple[str, bool]:
+    """One line with its markup blanked, and whether PHP is open at its end."""
+    out = []
+    position = 0
+    while position < len(line):
+        pattern = _PHP_CLOSE_RE if inside else _PHP_OPEN_RE
+        match = pattern.search(line, position)
+        if match is None:
+            out.append(_kept_if_inside(line[position:], inside))
+            break
+        out.append(_kept_if_inside(line[position:match.start()], inside))
+        # The tag itself is never code.
+        out.append(" " * len(match.group(0)))
+        inside = not inside
+        position = match.end()
+    return "".join(out), inside
 
 def _is_fstring(text: str) -> bool:
     """Whether a STRING token is an f-string, by its prefix."""

@@ -223,7 +223,7 @@ def scope_conformance(
         # Two questions, kept apart. `conformant` answers "did it change
         # only what it was asked to"; `clean` also answers "and without
         # switching a checker off in a file that was flagged". Scope alone
-        # is satisfiable by adding `# noqa` to the named file and changing
+        # is satisfiable by adding a noqa comment to the named file and changing
         # nothing else, which is the evasion this pairing exists to catch.
         "conformant": not out_of_scope,
         "clean": not out_of_scope and not silenced and not weakened,

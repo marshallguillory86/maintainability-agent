@@ -10,7 +10,19 @@ track record, not an apology. If you want the short version of where the product
 stands, read the [README](README.md); if you want what is coming, the
 [roadmap](docs/roadmap.md). Neither requires this file.
 
-## Unreleased
+## 5.2.0 - 2026-12-05
+
+- **Repositories that sync device data are asked for an account-switch test
+  (D239).** When client code handles sign-in, keeps data on the device and
+  uploads it, and no client test switches accounts and checks that data, the
+  report says so. The finding is report-only and does not move the score.
+  It now also sees a store and an uploader in separate files, a test that
+  imports the store by relative path, and it no longer reads "author" as a
+  sign-in word (D246, D247).
+
+- **A list cut to its cap still shows when only a hidden row fails (D248).**
+  A focus list whose visible rows all pass still prints its heading and
+  "Showing 0 of N" when a row past the cap fails.
 
 - **The pre-push gate runs affected tests only.** The Mac gate now verifies
   the tests a change reaches, selected by `tools/affected_tests.py` and its

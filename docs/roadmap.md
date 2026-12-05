@@ -59,6 +59,8 @@ Dependency-light native scanner; Markdown, JSON, SARIF and PR-comment output; bo
 
 **Test honesty, after Ken Pugh (5.1.0, [Decision 19](decisions.md#decision-19-test-honesty-and-spectables-specs-after-ken-pugh)).** Skipped tests, Python tests that compute their own expected value, and three authoring checks on `.spectable` specifications, all reported and none scored. Not yet: unknown-type checks on Spectables files, which wait on a published list of its built-in types, and computed expectations in languages other than Python.
 
+**5.2.0 (2026-12-05): complete findings and a narrower push gate.** Capped report lists no longer hide findings from SARIF, baselines or `--fail-on-new`, and every display says when it shows part of a list (D240, D248). Repositories that keep device data and sync it are asked for a client test that switches accounts (D239, report-only). Swift test targets are read as tests (D238). The pre-push gate runs only the tests a change reaches.
+
 ## ADR 001 is finished
 
 **Stage 9 shipped in 1.9.0, and the migration is complete.** History materialization is separated from measurement: `tools/calibration/history_manifest.py` fetches and writes down what it fetched — pinned head, selection rule, selected commit ids, required parent objects and tool version — and `measure_fix_breadth` reads that manifest and never touches the network. A cache that has drifted from the pin is refused with the difference named, rather than measured as if it were pinned.

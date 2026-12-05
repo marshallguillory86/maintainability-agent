@@ -10,6 +10,8 @@ track record, not an apology. If you want the short version of where the product
 stands, read the [README](README.md); if you want what is coming, the
 [roadmap](docs/roadmap.md). Neither requires this file.
 
+## Unreleased
+
 ## 5.2.0 - 2026-12-05
 
 - **Repositories that sync device data are asked for an account-switch test

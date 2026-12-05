@@ -30,7 +30,6 @@ def render_ai_prompt(report: dict[str, Any]) -> str:
     that can follow; everything that describes the *run* rather than the
     *task* now follows the task.
     """
-    summary = report["summary"]
     score = report["score"]
     # A run with nothing in scope hands over no task (D173): the chat report
     # from the same run said "Nothing to do" while this file asked for a
@@ -47,7 +46,28 @@ def render_ai_prompt(report: dict[str, Any]) -> str:
     # The product, before anything describing the run that produced it.
     lines.extend(prompt_escalation_note(report))
     lines.extend(prompt_work_order(report))
-    lines.extend([
+    lines.extend(_audit_summary_lines(report))
+    lines.extend(prompt_analyzer_caveat(report))
+    lines.extend(prompt_security_pillar(report))
+    # The prompt is the product artifact (H1): its remedy follows the
+    # same report fact as every other skin, never a stale default.
+    lines.extend(view.remediation_note(
+        score, report.get("analyzer_coverage") is not None))
+    lines.extend(prompt_tdd_section(report))
+    lines.extend(prompt_semantic_section(report))
+    lines.extend(prompt_account_switch_section(report))
+    lines.extend(prompt_pressure_section(score, (report.get("summary") or {}).get("languages")))
+    if has_work:
+        lines.extend(prompt_focus_sections(report))
+        lines.extend(prompt_deliverable())
+    return "\n".join(lines)
+
+
+def _audit_summary_lines(report: dict[str, Any]) -> list[str]:
+    """The run described: estimate, grade, evidence status and counts."""
+    summary = report["summary"]
+    score = report["score"]
+    return [
         "Audit summary:",
         "",
         f"- Maintainability estimate: {view.estimate(score)} (range {view.score_range(score)})",
@@ -67,21 +87,7 @@ def render_ai_prompt(report: dict[str, Any]) -> str:
         f"- Risk findings: {summary['risk_findings']}",
         f"- Hard gate failures: {summary['hard_gate_failures']}",
         "",
-    ])
-    lines.extend(prompt_analyzer_caveat(report))
-    lines.extend(prompt_security_pillar(report))
-    # The prompt is the product artifact (H1): its remedy follows the
-    # same report fact as every other skin, never a stale default.
-    lines.extend(view.remediation_note(
-        score, report.get("analyzer_coverage") is not None))
-    lines.extend(prompt_tdd_section(report))
-    lines.extend(prompt_semantic_section(report))
-    lines.extend(prompt_account_switch_section(report))
-    lines.extend(prompt_pressure_section(score, (report.get("summary") or {}).get("languages")))
-    if has_work:
-        lines.extend(prompt_focus_sections(report))
-        lines.extend(prompt_deliverable())
-    return "\n".join(lines)
+    ]
 
 
 _TASK = (

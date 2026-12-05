@@ -84,6 +84,17 @@ def _resolve_adapter(
     return adapter, reads, has_artifacts
 
 
+def _deselected(
+    tool: dict[str, Any], reads: tuple[str, ...], detail: str,
+    reason: str = "inventory",
+) -> Deselected:
+    """A refusal for `tool`, carrying its slug, concepts and languages."""
+    return Deselected(
+        slug=tool["slug"], detail=detail, concepts=tuple(tool["measures"]),
+        languages=reads, reason=reason,
+    )
+
+
 def _tool_outcome(
     tool: dict[str, Any], root: Path, inventory: Any,
     excludes: Sequence[str], class_dirs: tuple[str, ...],
@@ -109,24 +120,17 @@ def _tool_outcome(
     # its sources speak.
     if not (inventory.applicable(reads) or has_artifacts):
         present = ", ".join(sorted(inventory.languages)) or "no recognised source"
-        return Deselected(
-            slug=tool["slug"],
-            detail=(
-                f"reads {', '.join(reads[:4])}; this tree is "
-                f"{present}, so it had nothing to examine"
-            ),
-            concepts=tuple(tool["measures"]),
-            languages=reads,
+        return _deselected(
+            tool, reads,
+            f"reads {', '.join(reads[:4])}; this tree is "
+            f"{present}, so it had nothing to examine",
         )
     if adapter is None:
         # Catalogued but not invokable. Reported rather than
         # hidden — the inventory wanted it, this project just
         # cannot run it — but never counted as runnable.
-        return Deselected(
-            slug=tool["slug"],
-            detail="selected by policy but no adapter is implemented",
-            concepts=tuple(tool["measures"]),
-            languages=reads,
+        return _deselected(
+            tool, reads, "selected by policy but no adapter is implemented",
             reason="no-adapter",
         )
     if getattr(adapter, "executes_audited_configuration", False):
@@ -135,14 +139,10 @@ def _tool_outcome(
         # rather than a slug check, so the next tool that needs
         # the tree's own config is refused without anyone
         # remembering to add it here (D39).
-        return Deselected(
-            slug=tool["slug"],
-            detail=(
-                "cannot run without executing configuration from the "
-                "audited tree, which this agent does not do"
-            ),
-            concepts=tuple(tool["measures"]),
-            languages=reads,
+        return _deselected(
+            tool, reads,
+            "cannot run without executing configuration from the "
+            "audited tree, which this agent does not do",
             reason="executes-audited-config",
         )
     return Selected(tool=tool, adapter=adapter, reads=reads)

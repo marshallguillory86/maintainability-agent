@@ -20,7 +20,7 @@ from ._aspects import evidence_aspect_scores, is_untested
 from ._evidence_reader import normalize_report_evidence
 from ._formula import CALIBRATED_ASPECTS, curve, overall_from_aspects
 from ._pressures import production_pressures
-from .evidence import REPORT_SCHEMA_VERSION, SCHEMA_VERSION_KEY
+from .evidence import REPORT_SCHEMA_VERSION, SCHEMA_VERSION_KEY, SummaryEvidence
 
 # The stored column holding the analyzers' production reading. Named
 # once because both the refusal and the mix key on it.
@@ -201,38 +201,52 @@ def _corpus_overall(entry: dict[str, Any], references: dict[str, float], c: floa
     untested: bool | None = False
     recorded = entry.get("evidence")
     if recorded is not None:
-        # Through the shipped normalizer, exactly as a live report goes:
-        # the derivation must not have a private way of reading evidence.
-        summary = normalize_report_evidence({
-            SCHEMA_VERSION_KEY: REPORT_SCHEMA_VERSION,
-            "summary": {
-                **recorded,
-                "files_scanned": entry["files"],
-                "declarations_scanned": entry["declarations"],
-            },
-        }).summary
-        scores.update(evidence_aspect_scores(summary))
-        untested = is_untested(summary)
-        # The shipped mix, not the built-in reading: the analyzers
-        # supply this dimension wherever they measured the full concept
-        # set, so a fit that always used `production_pressures` here
-        # would calibrate a pipeline the product stopped running.
-        # The analyzers' reading where they supplied one; otherwise the
-        # *production* pressure measured from this summary, which is what
-        # `score_evidence` reads. Falling back to the stored all-code
-        # dimension instead put the derivation 0.1 above the live score on
-        # a third of the corpus.
-        production = analyzer_declarations(entry)
-        if production is None:
-            production = production_pressures(summary)["declarations"]
-        if references["declarations"] > 0 and production is not None:
-            scores["declaration_size"] = curve(production / references["declarations"], c)
+        untested = _price_recorded_evidence(entry, recorded, references, c, scores)
     # test_effectiveness is NotApplicable across the corpus (none of it opted
     # into running a suite), excluded exactly as `score_evidence` excludes it
     # so the derivation still matches the live score repo by repo (Class 5).
     overall, _ = overall_from_aspects(
         scores, untested=untested, not_applicable=frozenset({"test_effectiveness"}))
     return overall
+
+
+def _recorded_summary(entry: dict[str, Any], recorded: dict[str, Any]) -> SummaryEvidence:
+    """A corpus row's stored evidence, read as a live report's summary is."""
+    # Through the shipped normalizer, exactly as a live report goes:
+    # the derivation must not have a private way of reading evidence.
+    return normalize_report_evidence({
+        SCHEMA_VERSION_KEY: REPORT_SCHEMA_VERSION,
+        "summary": {
+            **recorded,
+            "files_scanned": entry["files"],
+            "declarations_scanned": entry["declarations"],
+        },
+    }).summary
+
+
+def _price_recorded_evidence(
+    entry: dict[str, Any], recorded: dict[str, Any], references: dict[str, float],
+    c: float, scores: dict[str, float | None],
+) -> bool | None:
+    """Add the evidence-derived aspects to ``scores``; return ``untested``."""
+    summary = _recorded_summary(entry, recorded)
+    scores.update(evidence_aspect_scores(summary))
+    untested = is_untested(summary)
+    # The shipped mix, not the built-in reading: the analyzers
+    # supply this dimension wherever they measured the full concept
+    # set, so a fit that always used `production_pressures` here
+    # would calibrate a pipeline the product stopped running.
+    # The analyzers' reading where they supplied one; otherwise the
+    # *production* pressure measured from this summary, which is what
+    # `score_evidence` reads. Falling back to the stored all-code
+    # dimension instead put the derivation 0.1 above the live score on
+    # a third of the corpus.
+    production = analyzer_declarations(entry)
+    if production is None:
+        production = production_pressures(summary)["declarations"]
+    if references["declarations"] > 0 and production is not None:
+        scores["declaration_size"] = curve(production / references["declarations"], c)
+    return untested
 
 
 def derive_curve_constant(

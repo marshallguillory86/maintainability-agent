@@ -49,6 +49,14 @@ def _add_gate_arguments(parser: argparse.ArgumentParser) -> None:
              "and never runs the opt-in test suite. Exits 1 when something "
              "blocks, silently 0 when nothing does.",
     )
+    _add_comparison_gates(parser)
+
+
+def _add_comparison_gates(parser: argparse.ArgumentParser) -> None:
+    """The gates that judge a run against something else: the work order,
+    an ask, or the previous comparable scan. Registered after the
+    `_add_gate_arguments` flags so `--help` lists them in the same order.
+    """
     parser.add_argument(
         "--conformance",
         metavar="REVSPEC",

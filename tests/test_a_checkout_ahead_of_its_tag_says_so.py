@@ -148,8 +148,13 @@ def test_git_missing_reports_the_plain_version(tmp_path: Path, monkeypatch) -> N
     assert effective_version(package, RELEASE) == RELEASE
 
 
-def test_a_shallow_clone_without_the_tag_reports_the_plain_version(tmp_path: Path) -> None:
-    """A shallow clone cannot say whether the tag is behind it; it does not guess."""
+def test_a_shallow_clone_without_the_tag_reports_a_dev_version(tmp_path: Path) -> None:
+    """A shallow clone cannot prove it is the release, so it is not labelled as one (D250).
+
+    `actions/checkout` defaults to one commit and no tags. Labelling that
+    checkout as the release put its scans into the published package's
+    history series; an unproven checkout keeps out of it instead.
+    """
     origin = tmp_path / "origin"
     origin.mkdir()
     _project(origin)
@@ -160,7 +165,37 @@ def test_a_shallow_clone_without_the_tag_reports_the_plain_version(tmp_path: Pat
          origin.as_uri(), str(clone))
     assert _git(clone, "rev-parse", "--is-shallow-repository") == "true"
 
-    assert effective_version(clone / "src" / "maintainability_audit", RELEASE) == RELEASE
+    head = _git(clone, "rev-parse", "HEAD")
+
+    assert (effective_version(clone / "src" / "maintainability_audit", RELEASE)
+            == f"{RELEASE}+dev.{head[:7]}")
+
+
+def test_a_failed_git_read_is_not_kept_for_the_life_of_the_process(
+        tmp_path: Path, monkeypatch) -> None:
+    """One failed git call must not pin the plain release on every later scan (D251).
+
+    The fallback answer is retried on the next call; only an answer git
+    actually gave is kept.
+    """
+    from maintainability_audit import git_tools
+    from maintainability_audit._effective_version import VersionCache
+
+    package = _project(tmp_path)
+    _tag(tmp_path)
+    head = _commit(tmp_path, "second")
+    real = git_tools.probe_git
+
+    def wedged(*_args, **_kwargs):
+        raise RuntimeError("git wedged")
+
+    cache = VersionCache(package, RELEASE)
+    monkeypatch.setattr(git_tools, "probe_git", wedged)
+    assert cache.get() == RELEASE
+    monkeypatch.setattr(git_tools, "probe_git", real)
+    assert cache.get() == f"{RELEASE}+dev.{head[:7]}"
+    monkeypatch.setattr(git_tools, "probe_git", wedged)
+    assert cache.get() == f"{RELEASE}+dev.{head[:7]}", "a settled answer is kept"
 
 
 def test_an_inherited_git_dir_does_not_redirect_the_question(

@@ -11,6 +11,9 @@ languages, a better first run — not a different product. There is no second
 track. A stranger who clones this is looking at a tool, not at a process that
 will announce something else next month.
 
+**No sprint plan.** This project does not run sprints. A release is named here
+by its version, never by a sprint number. Decided 2026-12-05.
+
 **3.5.0 is that bet's first instalment**, from an audit of what a stranger
 actually sees: `-` pipes the prompt into an agent on every rendered output
 (D161), the chat reply opens with the work order rather than a metric table

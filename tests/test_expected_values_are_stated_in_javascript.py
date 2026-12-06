@@ -205,6 +205,11 @@ READ_THROUGH = {
     "a brace in a nested template": _test("  const s = `${ `{` }`;\n"
                                           "  expect(add(a, b)).toBe(a + b);\n"),
     "block comment over lines": _test("  /* one\n     two */\n  expect(add(a, b)).toBe(a + b);\n"),
+    # As in Python: `+=` writes the name rather than reading it, and a
+    # numeric key is a number, not text.
+    "compound assignment is a write": _test("  let expected = price * qty;\n  expected += 1;\n"
+                                            "  expect(total()).toBe(expected);\n"),
+    "numeric object key": _test("  expect(f(a)).toEqual({1: a * b});\n"),
     "exponent right to left": _test("  expect(power(a, b)).toBe(a ** b ** 2);\n"),
 }
 

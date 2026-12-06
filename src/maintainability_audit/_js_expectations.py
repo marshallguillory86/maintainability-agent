@@ -12,187 +12,33 @@ The forms read are Jest and Vitest `expect(a).toBe / toEqual /
 toStrictEqual(b)`, chai `expect(a).to.equal / to.deep.equal / to.eql(b)` and
 node or chai `assert.equal / strictEqual / deepEqual / deepStrictEqual(a, b)`.
 
-The reading is a conservative tokenizer and expression parser, not a
-JavaScript grammar, and it misses rather than guesses: an assertion it cannot
-parse is not reported. Known misses: negated and asynchronous matchers
-(`.not.toBe`, `.resolves.toBe`), other assertion libraries (`should`, AVA's
-`t.is`, tap), assertions outside any function, function bodies it does not
-recognise (a method with a TypeScript return type), arrow functions, function
-expressions and object methods as values, and JSX text that holds a quote,
-which can unbalance what follows. A regular expression and division are told
-apart by the token before the slash, as JavaScript itself does.
+The reading is a conservative tokenizer (`_js_tokens`) and expression
+parser, not a JavaScript grammar, and it misses rather than guesses: an
+assertion it cannot parse is not reported. Known misses: negated and
+asynchronous matchers (`.not.toBe`, `.resolves.toBe`), other assertion
+libraries (`should`, AVA's `t.is`, tap), assertions outside any function, and
+function bodies it does not recognise: a concise arrow body
+(`it('x', () => expect(f(a)).toBe(a + b))`), a generic function
+(`function check<T>() {...}`) and a method with a TypeScript return type. JSX
+in an assertion (`expect(render(<Sum />))`) leaves that assertion unread, and
+JSX text that holds a quote can unbalance what follows. Arrow functions,
+function expressions and object methods as expected values are not read as
+arithmetic. A name bound more than once in one function (a block-scoped
+`const`, a loop binding, a second assignment) may be a different binding from
+the one an assertion reads, so its value is unknown and nothing is reported
+through it. A regular expression and division are told apart by the token
+before the slash, as JavaScript itself does.
 """
 from __future__ import annotations
 
 import ast
-import json
-import re
 from bisect import bisect_left, bisect_right
 from collections import Counter
-from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
+from ._js_tokens import CLOSERS, VOCABULARY, Tok, bracket_pairs, template_substitutions, tokenize
+
 JS_SUFFIXES = frozenset({".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"})
-#: The assertion forms read and the JavaScript words the reader needs, kept as data.
-VOCABULARY_PATH = Path(__file__).resolve().parent / "_assets" / "javascript-assertions.json"
-_VOCABULARY = json.loads(VOCABULARY_PATH.read_text(encoding="utf-8"))
-
-
-@dataclass(frozen=True)
-class _Tok:
-    kind: str  # name, num, text (a string or regex literal), tpl, punct
-    value: str
-    line: int
-
-
-_SPACE = re.compile(r"[ \t\r\f\v\ufeff\u00a0]+")
-_NAME = re.compile(r"[A-Za-z_$][\w$]*")
-_NUMBER = re.compile(r"(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d+)?\w*")
-_PUNCT = re.compile(r">>>=|\.\.\.|===|!==|\*\*=|>>>|<<=|>>=|&&=|\|\|=|\?\?=|=>|==|!=|<=|>=|&&|\|\||\?\?"
-                    r"|\?\.(?!\d)|\+\+|--|[-+*/%&|^]=|\*\*|<<|>>|[{}()\[\];,<>+\-*/%&|^!~?:=.@#]")
-#: Words after which a slash starts a regular expression, not a division.
-_BEFORE_EXPRESSION = frozenset(_VOCABULARY["before_expression"])
-_CLOSERS = frozenset({")", "]", "}"})
-
-
-class _Lexer:
-    """Source text into tokens, with comments dropped and literals kept whole."""
-
-    def __init__(self, text: str) -> None:
-        self.text, self.pos, self.line = text, 0, 1
-        self.tokens: list[_Tok] = []
-
-    def run(self) -> list[_Tok]:
-        while self.pos < len(self.text):
-            self._step()
-        return self.tokens
-
-    def _step(self) -> None:
-        text, pos = self.text, self.pos
-        char = text[pos]
-        space = _SPACE.match(text, pos)
-        if char == "\n":
-            self.line, self.pos = self.line + 1, pos + 1
-        elif space:
-            self.pos = space.end()
-        elif text.startswith("//", pos):
-            end = text.find("\n", pos)
-            self.pos = len(text) if end < 0 else end
-        elif text.startswith("/*", pos):
-            end = text.find("*/", pos + 2)
-            self._emit(None, len(text) if end < 0 else end + 2)
-        elif char in "'\"":
-            self._emit("text", _string_end(text, pos))
-        elif char == "`":
-            self._emit("tpl", _template_end(text, pos))
-        elif char == "/" and self._regex_allowed():
-            self._emit("text", _regex_end(text, pos))
-        else:
-            self._word()
-
-    def _emit(self, kind: str | None, end: int) -> None:
-        if kind:
-            self.tokens.append(_Tok(kind, self.text[self.pos:end], self.line))
-        self.line += self.text.count("\n", self.pos, end)
-        self.pos = end
-
-    def _regex_allowed(self) -> bool:
-        if not self.tokens:
-            return True
-        last = self.tokens[-1]
-        if last.kind == "name":
-            return last.value in _BEFORE_EXPRESSION
-        return last.kind == "punct" and last.value not in _CLOSERS
-
-    def _word(self) -> None:
-        for kind, pattern in (("num", _NUMBER), ("name", _NAME), ("punct", _PUNCT)):
-            match = pattern.match(self.text, self.pos)
-            if match and match.end() > self.pos:
-                self._emit(kind, match.end())
-                return
-        self.pos += 1
-
-
-def _string_end(text: str, pos: int) -> int:
-    """End of a quoted string; an unterminated one ends at its line, as JavaScript's does."""
-    quote, index = text[pos], pos + 1
-    while index < len(text) and text[index] not in (quote, "\n"):
-        index += 2 if text[index] == "\\" else 1
-    return min(index + 1, len(text)) if index < len(text) and text[index] == quote else index
-
-
-def _template_end(text: str, pos: int) -> int:
-    """End of a template literal, past any `${...}` substitutions inside it."""
-    return _template_parts(text, pos)[0]
-
-
-def _template_parts(text: str, pos: int) -> tuple[int, list[tuple[int, int]]]:
-    """A template literal's end, and the span of the code in each `${...}` substitution."""
-    index, substitutions = pos + 1, []
-    while index < len(text):
-        char = text[index]
-        if char == "`":
-            return index + 1, substitutions
-        if text.startswith("${", index):
-            end = _substitution_end(text, index + 2)
-            substitutions.append((index + 2, end))
-            index = end + 1
-            continue
-        index += 2 if char == "\\" else 1
-    return len(text), substitutions
-
-
-def _substitution_end(text: str, index: int) -> int:
-    """Where the `}` closing a substitution sits, past the braces, strings and templates inside it."""
-    depth = 0
-    while index < len(text):
-        char = text[index]
-        if char == "}" and depth == 0:
-            return index
-        depth += {"{": 1, "}": -1}.get(char, 0)
-        index = _QUOTED_END[char](text, index) if char in _QUOTED_END else index + 1
-    return len(text)
-
-
-_QUOTED_END = {"'": _string_end, '"': _string_end, "`": _template_end}
-
-
-def _regex_end(text: str, pos: int) -> int:
-    """End of a regular-expression literal with its flags.
-
-    One that never closes runs to the end of its line, read as one opaque
-    literal: rescanning from each later slash would cost the square of the
-    line, and what follows an unclosed slash is not code anyway.
-    """
-    index, in_class = pos + 1, False
-    while index < len(text) and text[index] != "\n":
-        char = text[index]
-        if char == "\\":
-            index += 1 if text.startswith("\n", index + 1) else 2
-            continue
-        if char == "/" and not in_class:
-            flags = _NAME.match(text, index + 1)
-            return flags.end() if flags else index + 1
-        in_class = (in_class or char == "[") and char != "]"
-        index += 1
-    return min(index, len(text))
-
-
-def _pairs(tokens: list[_Tok]) -> dict[int, int]:
-    """Each opening bracket's index mapped to its closer's, and each closer's back to its opener."""
-    pairs: dict[int, int] = {}
-    stack: list[int] = []
-    closer_of = {"(": ")", "[": "]", "{": "}"}
-    for index, tok in enumerate(tokens):
-        if tok.kind != "punct":
-            continue
-        if tok.value in closer_of:
-            stack.append(index)
-        elif tok.value in _CLOSERS and stack and closer_of[tokens[stack[-1]].value] == tok.value:
-            opener = stack.pop()
-            pairs[opener], pairs[index] = index, opener
-    return pairs
 
 
 class _Unreadable(Exception):
@@ -209,7 +55,7 @@ _UNARY = {"-": ast.USub, "+": ast.UAdd, "!": ast.Not, "~": ast.Invert, "typeof":
           "void": ast.Not, "delete": ast.Not}
 _CONSTANTS: dict[str, Any] = {"true": True, "false": False, "null": None, "undefined": None,
                               "NaN": 0.0, "Infinity": 0.0}
-_STATEMENT_WORDS = frozenset(_VOCABULARY["statement_words"])
+_STATEMENT_WORDS = frozenset(VOCABULARY["statement_words"])
 _TEXT_KINDS = frozenset({"text", "tpl"})
 
 
@@ -221,13 +67,13 @@ def _binary(op: str, left: ast.expr, right: ast.expr) -> ast.expr:
     return ast.Compare(left=left, ops=[ast.Eq()], comparators=[right])
 
 
-class _Parser:
-    """One JavaScript expression from a token position, as a Python `ast` expression."""
+class _Cursor:
+    """A position in the tokens, stepped one token at a time, and over TypeScript types."""
 
-    def __init__(self, tokens: list[_Tok], pairs: dict[int, int], pos: int) -> None:
+    def __init__(self, tokens: list[Tok], pairs: dict[int, int], pos: int) -> None:
         self.tokens, self.pairs, self.pos = tokens, pairs, pos
 
-    def peek(self, offset: int = 0) -> _Tok | None:
+    def peek(self, offset: int = 0) -> Tok | None:
         index = self.pos + offset
         return self.tokens[index] if index < len(self.tokens) else None
 
@@ -235,7 +81,7 @@ class _Parser:
         tok = self.peek()
         return tok is not None and tok.kind in ("punct", "name") and tok.value == value
 
-    def take(self) -> _Tok:
+    def take(self) -> Tok:
         tok = self.peek()
         if tok is None:
             raise _Unreadable
@@ -246,6 +92,34 @@ class _Parser:
         if not self.at(value):
             raise _Unreadable
         self.pos += 1
+
+    def skip_type(self) -> None:
+        """Step over a TypeScript type after `as` or `satisfies`: `number`, `A.B<C>[]`, `{...}`."""
+        tok = self.take()
+        if tok.value in ("(", "[", "{"):
+            if self.pos - 1 not in self.pairs:
+                raise _Unreadable
+            self.pos = self.pairs[self.pos - 1] + 1
+            return
+        while self.at(".") and self.peek(1) is not None:
+            self.pos += 2
+        if self.at("<"):
+            self.skip_angles()
+        while self.at("[") and self.peek(1) is not None and self.peek(1).value == "]":
+            self.pos += 2
+
+    def skip_angles(self) -> None:
+        depth = 0
+        while True:
+            tok = self.take()
+            depth += 1 if tok.value == "<" else 0
+            depth -= len(tok.value) if tok.value in (">", ">>", ">>>") else 0
+            if depth <= 0:
+                return
+
+
+class _Parser(_Cursor):
+    """One JavaScript expression from a token position, as a Python `ast` expression."""
 
     def expression(self) -> ast.expr:
         test = self.binary(0)
@@ -295,7 +169,7 @@ class _Parser:
             raise _Unreadable
         return handlers[tok.value]()
 
-    def name(self, tok: _Tok) -> ast.expr:
+    def name(self, tok: Tok) -> ast.expr:
         if self.at("=>") or tok.value in _STATEMENT_WORDS:
             raise _Unreadable
         if tok.value in _CONSTANTS:
@@ -405,43 +279,18 @@ class _Parser:
         self.pos += 1
         return args
 
-    def skip_type(self) -> None:
-        """Step over a TypeScript type after `as` or `satisfies`: `number`, `A.B<C>[]`, `{...}`."""
-        tok = self.take()
-        if tok.value in ("(", "[", "{"):
-            if self.pos - 1 not in self.pairs:
-                raise _Unreadable
-            self.pos = self.pairs[self.pos - 1] + 1
-            return
-        while self.at(".") and self.peek(1) is not None:
-            self.pos += 2
-        if self.at("<"):
-            self.skip_angles()
-        while self.at("[") and self.peek(1) is not None and self.peek(1).value == "]":
-            self.pos += 2
-
-    def skip_angles(self) -> None:
-        depth = 0
-        while True:
-            tok = self.take()
-            depth += 1 if tok.value == "<" else 0
-            depth -= len(tok.value) if tok.value in (">", ">>", ">>>") else 0
-            if depth <= 0:
-                return
-
-
-def _parse(tokens: list[_Tok], pairs: dict[int, int], pos: int) -> ast.expr | None:
+def _parse(tokens: list[Tok], pairs: dict[int, int], pos: int) -> ast.expr | None:
     try:
         return _Parser(tokens, pairs, pos).expression()
     except (_Unreadable, RecursionError):
         return None
 
 
-_DECLARATIONS = frozenset(_VOCABULARY["declarations"])
+_DECLARATIONS = frozenset(VOCABULARY["declarations"])
 _MEMBER_ACCESS = frozenset({".", "?."})
 
 
-def _initializer(tokens: list[_Tok], pairs: dict[int, int], index: int) -> int | None:
+def _initializer(tokens: list[Tok], pairs: dict[int, int], index: int) -> int | None:
     """Where a declaration's value starts, past a TypeScript annotation: `x: T = value`."""
     if index >= len(tokens) or tokens[index].value not in ("=", ":"):
         return None
@@ -455,14 +304,14 @@ def _initializer(tokens: list[_Tok], pairs: dict[int, int], index: int) -> int |
     return None
 
 
-def _new_statement(tokens: list[_Tok], index: int) -> bool:
+def _new_statement(tokens: list[Tok], index: int) -> bool:
     """A name on a later line than a finished word or bracket: JavaScript inserts a semicolon between."""
     tok, before = tokens[index], tokens[index - 1]
-    ended = before.kind in ("name", "num") or before.value in _CLOSERS
+    ended = before.kind in ("name", "num") or before.value in CLOSERS
     return tok.kind == "name" and tok.line > before.line and ended
 
 
-def _assignments(tokens: list[_Tok], pairs: dict[int, int]) -> list[tuple[int, str, ast.expr]]:
+def _assignments(tokens: list[Tok], pairs: dict[int, int]) -> list[tuple[int, str, ast.expr]]:
     """Each `const/let/var name = value` and `name = value`, as (position, name, value)."""
     found = []
     for index, tok in enumerate(tokens[:-1]):
@@ -479,7 +328,7 @@ def _assignments(tokens: list[_Tok], pairs: dict[int, int]) -> list[tuple[int, s
     return found
 
 
-def _binding_positions(tokens: list[_Tok]) -> list[tuple[int, str]]:
+def _binding_positions(tokens: list[Tok]) -> list[tuple[int, str]]:
     """Each name declared or assigned with `=`, with or without a value it reads."""
     return [(index, tok.value) for index, tok in enumerate(tokens[:-1])
             if tok.kind == "name" and not (index and tokens[index - 1].value in _MEMBER_ACCESS)
@@ -496,9 +345,9 @@ _UNKNOWN = ast.List(elts=[ast.Call(func=ast.Name(id="unknown", ctx=ast.Load()), 
 
 
 #: `expect(actual).<chain>(expected)`: Jest and Vitest matchers, and chai chains.
-_MATCHERS = frozenset(tuple(chain) for chain in _VOCABULARY["expect_matchers"])
+_MATCHERS = frozenset(tuple(chain) for chain in VOCABULARY["expect_matchers"])
 #: `assert.<method>(actual, expected)`: node's `assert` and chai's.
-_NODE = frozenset(_VOCABULARY["assert_methods"])
+_NODE = frozenset(VOCABULARY["assert_methods"])
 
 
 def _equality(node: ast.expr | None) -> tuple[ast.expr, ast.expr] | None:
@@ -524,7 +373,7 @@ def _expect_chain(matcher: ast.Attribute) -> tuple[ast.expr | None, tuple[str, .
     return (node.args[0] if is_expect else None), tuple(chain)
 
 
-def _equalities(tokens: list[_Tok], pairs: dict[int, int]) -> list[tuple[int, ast.expr, ast.expr, int]]:
+def _equalities(tokens: list[Tok], pairs: dict[int, int]) -> list[tuple[int, ast.expr, ast.expr, int]]:
     """Each equality assertion, as (position, actual, expected, line)."""
     found = []
     for index, tok in enumerate(tokens):
@@ -542,7 +391,7 @@ def _equalities(tokens: list[_Tok], pairs: dict[int, int]) -> list[tuple[int, as
     return found
 
 
-def _read_positions(tokens: list[_Tok]) -> list[tuple[int, str]]:
+def _read_positions(tokens: list[Tok]) -> list[tuple[int, str]]:
     """Each name read as a variable: not a property, a declared or assigned name, or an object key."""
     reads = []
     for index, tok in enumerate(tokens):
@@ -555,14 +404,14 @@ def _read_positions(tokens: list[_Tok]) -> list[tuple[int, str]]:
     return reads
 
 
-def _substitution_reads(tokens: list[_Tok]) -> list[tuple[int, str]]:
+def _substitution_reads(tokens: list[Tok]) -> list[tuple[int, str]]:
     """Each name read in a template's `${...}`, at the template's position, as an f-string's are."""
     reads = []
     for index, tok in enumerate(tokens):
         if tok.kind != "tpl":
             continue
-        for start, end in _template_parts(tok.value, 0)[1]:
-            inner = _Lexer(tok.value[start:end]).run()
+        for code in template_substitutions(tok.value):
+            inner = tokenize(code)
             reads.extend((index, name) for _, name in _read_positions(inner) + _substitution_reads(inner))
     return reads
 
@@ -579,16 +428,16 @@ def _is_read(before: str, after: str) -> bool:
     return not (after == ":" and before in ("{", ","))
 
 
-_CONTROL = frozenset(_VOCABULARY["control_heads"])
+_CONTROL = frozenset(VOCABULARY["control_heads"])
 
 
-def _function_bodies(tokens: list[_Tok], pairs: dict[int, int]) -> list[tuple[int, int]]:
+def _function_bodies(tokens: list[Tok], pairs: dict[int, int]) -> list[tuple[int, int]]:
     """The token span of each function body: `=> {`, `function (...) {` and `name(...) {`."""
     return [(index, pairs[index]) for index, tok in enumerate(tokens)
             if tok.kind == "punct" and tok.value == "{" and index in pairs and _opens_function(tokens, pairs, index)]
 
 
-def _opens_function(tokens: list[_Tok], pairs: dict[int, int], index: int) -> bool:
+def _opens_function(tokens: list[Tok], pairs: dict[int, int], index: int) -> bool:
     """Whether the brace at `index` follows `=>` or a parameter list that no `if`/`for`/... owns."""
     before = tokens[index - 1] if index else None
     if before is None or before.value == "=>":
@@ -620,11 +469,11 @@ def function_scopes(text: str) -> list[Scope]:
     that encloses it and the line is reported once.
     """
     try:
-        tokens = _Lexer(text).run()
+        tokens = tokenize(text)
         substitution_reads = _substitution_reads(tokens)
     except RecursionError:  # templates nested inside substitutions past Python's stack
         return []
-    pairs = _pairs(tokens)
+    pairs = bracket_pairs(tokens)
     assignments = _Positioned(_assignments(tokens, pairs))
     equalities = _Positioned(_equalities(tokens, pairs))
     reads = _Positioned(sorted(_read_positions(tokens) + substitution_reads))

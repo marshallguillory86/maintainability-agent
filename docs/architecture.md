@@ -111,6 +111,7 @@ flowchart TB
     _test_pairing["_test_pairing"]
     _test_honesty["_test_honesty"]
     _js_expectations["_js_expectations"]
+    _js_tokens["_js_tokens"]
     _spectables["_spectables"]
     _account_switch["_account_switch"]
     _test_execution["_test_execution"]

@@ -83,7 +83,12 @@ and none becomes a work-order item by itself:
   `to.eql`, and `assert.equal`, `strictEqual`, `deepEqual` and
   `deepStrictEqual`. Negated and asynchronous matchers (`.not`, `.resolves`),
   other assertion libraries, and an assertion the reader cannot parse are not
-  read.
+  read. Neither are a concise arrow body
+  (`it('adds', () => expect(add(a, b)).toBe(a + b))`), the body of a generic
+  function (`function check<T>() {...}`) or an assertion holding JSX
+  (`expect(render(<Sum a={a} />))`). A name bound more than once in one test,
+  such as a `const` in an inner block, has no known value, so nothing is
+  reported through it.
 - **Spectables specifications.** Where the repository keeps `.spectable`
   files, the report reads them and names three authoring mistakes from the
   Spectables grammar: a table row with the wrong number of cells, a repeated

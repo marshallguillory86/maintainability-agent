@@ -182,6 +182,7 @@ def test_the_report_names_a_javascript_finding(tmp_path: Path) -> None:
 READ_THROUGH = {
     "regex literal before the assertion": _test("  const re = /a+b\\/[/]/gi;\n"
                                                 "  expect(add(a, b)).toBe(a / b);\n"),
+    "a regex escape at its line end": _test("  const re = /abc\\\n  expect(add(a, b)).toBe(a + b);\n"),
     "division after a closing bracket": _test("  expect(ratio(xs)).toBe((a + b) / n);\n"),
     "array expectation": _test("  expect(pair(a, b)).toEqual([a * b, ...rest, , 1]);\n"),
     "ternary expectation": _test("  expect(pick(a, b)).toBe(flag ? a * b : 0);\n"),

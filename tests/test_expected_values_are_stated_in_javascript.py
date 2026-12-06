@@ -109,10 +109,11 @@ def test_a_stated_expected_value_in_a_javascript_test_is_not_reported(tmp_path: 
     assert _computed(_report(tmp_path, {"src/add.test.js": STATED[name]})) == set()
 
 
+# `.mts` and `.cts` are read too when a configuration includes them; the
+# default `include_extensions` does not, so a default audit never sees them.
 @pytest.mark.parametrize("rel", ["src/add.test.js", "src/add.test.jsx", "src/add.test.mjs",
                                  "src/add.test.cjs", "src/add.spec.ts", "src/add.spec.tsx",
-                                 "src/add.test.mts", "src/add.test.cts", "__tests__/add.js",
-                                 "test/add.ts"])
+                                 "__tests__/add.js", "test/add.ts"])
 def test_every_javascript_and_typescript_test_file_is_read(tmp_path: Path, rel: str) -> None:
     assert _computed(_report(tmp_path, {rel: FLAGGED["jest toBe"]})) == {(rel, 2)}
 

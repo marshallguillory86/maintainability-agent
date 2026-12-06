@@ -26,6 +26,18 @@ stands, read the [README](README.md); if you want what is coming, the
   complexity warnings held up a merge without saying anything about the
   product. Decided 2026-12-05. Audits of other repositories are unchanged.
 
+- **JavaScript and TypeScript tests that compute their expected value are
+  reported (Decision 19).** `expect(add(a, b)).toBe(a + b)` re-does the work
+  and passes whatever the code returns; Python tests were read for this since
+  5.1.0, and JavaScript and TypeScript test files now are too, judged by the
+  same rule. The forms read are Jest and Vitest `toBe`, `toEqual` and
+  `toStrictEqual`, chai `to.equal`, `to.deep.equal` and `to.eql`, and
+  `assert.equal`, `strictEqual`, `deepEqual` and `deepStrictEqual`. Literals,
+  text, a call on the expected side and relations between two results are not
+  reported, nor are comments or strings that hold an assertion. Negated and
+  asynchronous matchers, other assertion libraries and assertions the reader
+  cannot parse are not read. Report-only: no score moves.
+
 ## 5.2.0 - 2026-12-05
 
 - **Repositories that sync device data are asked for an account-switch test

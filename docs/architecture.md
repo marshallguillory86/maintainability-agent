@@ -110,6 +110,7 @@ flowchart TB
     _semantic_ts["_semantic_ts"]
     _test_pairing["_test_pairing"]
     _test_honesty["_test_honesty"]
+    _js_expectations["_js_expectations"]
     _spectables["_spectables"]
     _account_switch["_account_switch"]
     _test_execution["_test_execution"]

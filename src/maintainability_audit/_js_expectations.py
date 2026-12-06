@@ -454,6 +454,22 @@ def _assignments(tokens: list[_Tok], pairs: dict[int, int]) -> list[tuple[int, s
     return found
 
 
+def _binding_positions(tokens: list[_Tok]) -> list[tuple[int, str]]:
+    """Each name declared or assigned with `=`, with or without a value it reads."""
+    return [(index, tok.value) for index, tok in enumerate(tokens[:-1])
+            if tok.kind == "name" and not (index and tokens[index - 1].value in _MEMBER_ACCESS)
+            and ((index and tokens[index - 1].value in _DECLARATIONS)
+                 or (tokens[index + 1].value == "=" and tokens[index + 1].kind == "punct"))]
+
+
+#: The value of a name bound more than once in one function. A block may
+#: shadow it, so its value is not known: it is never the code under test,
+#: never a computed expectation, and, holding a call, nothing worked out
+#: from it is reported either.
+_UNKNOWN = ast.List(elts=[ast.Call(func=ast.Name(id="unknown", ctx=ast.Load()), args=[], keywords=[])],
+                    ctx=ast.Load())
+
+
 #: `expect(actual).<chain>(expected)`: Jest and Vitest matchers, and chai chains.
 _MATCHERS = frozenset(tuple(chain) for chain in _VOCABULARY["expect_matchers"])
 #: `assert.<method>(actual, expected)`: node's `assert` and chai's.
@@ -555,11 +571,14 @@ def function_scopes(text: str) -> list[Scope]:
     assignments = _assignments(tokens, pairs)
     equalities = _equalities(tokens, pairs)
     reads = _read_positions(tokens)
+    bindings = _binding_positions(tokens)
     scopes: list[Scope] = []
     for start, end in _function_bodies(tokens, pairs):
+        bound = Counter(name for at, name in bindings if start < at < end)
+        assigned = {name: value for at, name, value in assignments if start < at < end}
         scopes.append((
             [(actual, expected, line) for at, actual, expected, line in equalities if start < at < end],
-            {name: value for at, name, value in assignments if start < at < end},
+            {name: _UNKNOWN if bound[name] > 1 else value for name, value in assigned.items()},
             Counter(name for at, name in reads if start < at < end),
         ))
     return scopes

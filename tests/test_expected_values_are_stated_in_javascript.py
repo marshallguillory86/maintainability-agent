@@ -281,12 +281,20 @@ def test_a_long_unclosed_regex_class_reads_in_linear_time() -> None:
 
 
 def test_many_functions_in_one_file_read_in_near_linear_time() -> None:
-    source = "it('t', () => { expect(f()).toBe(1); })\n" * 8000 + _test("  expect(add(a, b)).toBe(a + b);\n")
+    # Growth, not wall clock: a busy machine slows both sizes alike. Four
+    # times the input costs about four times the time when linear and about
+    # sixteen when quadratic, so the ratio separates them under any load.
+    def best_of_three(count: int) -> tuple[set[int], float]:
+        source = "it('t', () => { expect(f()).toBe(1); })\n" * count + _test("  expect(add(a, b)).toBe(a + b);\n")
+        runs = [_timed(source) for _ in range(3)]
+        return runs[0][0], min(elapsed for _, elapsed in runs)
 
-    lines, elapsed = _timed(source)
+    small_lines, small = best_of_three(2000)
+    lines, large = best_of_three(8000)
 
+    assert small_lines == {2002}
     assert lines == {8002}
-    assert elapsed < 2.0
+    assert large / small < 8.0
 
 
 def test_templates_nested_past_the_recursion_limit_are_skipped_not_fatal() -> None:

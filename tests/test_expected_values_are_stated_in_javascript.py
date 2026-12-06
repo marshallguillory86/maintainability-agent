@@ -198,6 +198,12 @@ READ_THROUGH = {
     "escaped quote in a string": _test("  const s = 'it\\'s';\n  expect(add(a, b)).toBe(a + b);\n"),
     "nested template substitution": _test("  const s = `${ {a: `${x}`}.a }`;\n"
                                           "  expect(add(a, b)).toBe(a + b);\n"),
+    "a brace in a string in a substitution": _test("  const s = `${ \"{\" }`;\n"
+                                                   "  expect(add(a, b)).toBe(a + b);\n"),
+    "a backtick in a string in a substitution": _test("  const s = `${ '`' + \"}\" }`;\n"
+                                                      "  expect(add(a, b)).toBe(a + b);\n"),
+    "a brace in a nested template": _test("  const s = `${ `{` }`;\n"
+                                          "  expect(add(a, b)).toBe(a + b);\n"),
     "block comment over lines": _test("  /* one\n     two */\n  expect(add(a, b)).toBe(a + b);\n"),
     "exponent right to left": _test("  expect(power(a, b)).toBe(a ** b ** 2);\n"),
 }
@@ -264,3 +270,9 @@ def test_a_long_unclosed_regex_class_reads_in_linear_time() -> None:
 
     assert lines == {3}
     assert elapsed < 2.0
+
+
+def test_templates_nested_past_the_recursion_limit_are_skipped_not_fatal() -> None:
+    source = _test("  const s = " + "`${" * 5000 + "\n  expect(add(a, b)).toBe(a + b);\n")
+
+    assert _computed_lines(source) == set()

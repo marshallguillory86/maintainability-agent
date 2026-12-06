@@ -6,8 +6,8 @@ Only the latest release line receives security fixes.
 
 | Version | Supported |
 |---------|-----------|
-| `5.2.x` | ✅ |
-| < `5.2` | ❌ |
+| `5.3.x` | ✅ |
+| < `5.3` | ❌ |
 
 The line above is the shipped one, and keeping it that way is a
 maintenance task nobody remembers. An audit found this table still

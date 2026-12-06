@@ -38,6 +38,12 @@ TRANSPORT_MODULES = (MCP_SERVER, PACKAGE / "_mcp_resources.py")
 # Exception subclasses that must not be translated. A reason is the
 # proof; an empty string is not a classification.
 EXCLUSIONS: dict[str, str] = {
+    "_Unreadable": (
+        "internal control flow of the JavaScript expectation reader: raised "
+        "for an expression it does not translate and caught inside the same "
+        "module, where the assertion is simply not reported. It never leaves "
+        "`_js_expectations`, so it cannot reach the transport"
+    ),
     "UnknownTarget": (
         "CLI-only. `--init-agent-standards` is a generator command that "
         "returns before any audit runs and has no MCP door, so this refusal "

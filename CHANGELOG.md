@@ -12,6 +12,8 @@ stands, read the [README](README.md); if you want what is coming, the
 
 ## Unreleased
 
+## 5.3.0 - 2026-12-05
+
 - **A checkout ahead of its release tag says so (D249).** Code run from a git
   checkout at any commit other than `v<version>` now reports
   `<version>+dev.<short sha>` on `--version`, every MCP reply, `server_info`

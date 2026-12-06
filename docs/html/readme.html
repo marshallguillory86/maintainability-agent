@@ -38,13 +38,18 @@
 <a href="../../LICENSE"><img alt="License" src="https://img.shields.io/github/license/marshallguillory86/maintainability-agent" /></a>
 <a href="https://github.com/marshallguillory86/maintainability-agent/actions/workflows/maintainability.yml"><img alt="Self-audit" src="https://img.shields.io/github/actions/workflow/status/marshallguillory86/maintainability-agent/maintainability.yml?branch=main&amp;label=self-audit" /></a>
 <a href="https://pypistats.org/packages/maintainability-agent"><img alt="Downloads" src="https://img.shields.io/pypi/dm/maintainability-agent" /></a></p>
-<p><strong>See it:</strong> <a href="https://maintainability-agent.techportfolio.monster/example-report.html">an example HTML report</a>, this repository audited by itself at 5.2.0 ·
+<p><strong>See it:</strong> <a href="https://maintainability-agent.techportfolio.monster/example-report.html">an example HTML report</a>, this repository audited by itself at 5.3.0 ·
 <a href="https://maintainability-agent.techportfolio.monster/html/">the documentation, rendered</a></p>
 <p><img alt="maintainability-agent — a deterministic audit whose output is a bounded work order for your AI coding agent: fix exactly these findings, refactor nothing else" src="https://raw.githubusercontent.com/marshallguillory86/maintainability-agent/main/docs/cover.png" /></p>
 <p><strong>A deterministic, offline maintainability audit whose output is a <em>bounded
 work order</em> for an AI coding agent</strong> — a copy-paste prompt, per finding, that
 says <em>fix exactly these and refactor nothing else</em>. Chat-primary; CLI for CI.
-Version <strong>5.2.0</strong>.</p>
+Version <strong>5.3.0</strong>.</p>
+<p><strong>Status: finished, not under active development.</strong> 5.3.0 is the last
+planned feature release. The tool is complete for the job it claims; defects
+are still recorded in the <a href="defect-register-chat-surface.html">defect register</a>,
+and the scheduled maintenance checks (analyzer drift, corpus age, supported
+Python versions) still run and open an issue when they need a person.</p>
 <blockquote>
 <h2 id="calibrated-against-201-mature-open-source-repositories-in-fifteen-languages"><strong>Calibrated against 201 mature open-source repositories in fifteen languages.</strong></h2>
 <p>Every grade is a measured multiple of real code, not a threshold someone
@@ -323,6 +328,9 @@ signals on:</p>
   keeps <code>.spectable</code> specifications, three authoring checks from the
   Spectables grammar are reported too. All of it is reported only and moves
   no score (Decision 19)</li>
+<li><strong>an account-switch test</strong>, where client code signs users in, keeps data
+  on the device and uploads it: if no client test switches accounts and
+  checks that data, the report says so. Reported only (D239)</li>
 <li>an ISO/IEC 25010-inspired 0–5 estimate per category, and a verified grade —
   or a disclosed withholding when the evidence is thin.</li>
 </ul>
@@ -477,7 +485,14 @@ copy-paste prompt telling the agent to fix only the listed items, keep the
 patch small, preserve architecture and behavior, add tests where behavior
 changes, and report false positives instead of rewriting blindly. Chat and CLI
 render a bounded view — a summary plus the top items and a pointer to the
-report — so a payload cap can never truncate the prompt.</p>
+report — so a payload cap can never truncate the prompt. A capped list
+says how many it left out, and SARIF, baselines, <code>--fail-on-new</code> and scan
+history always receive every finding, not only the ones displayed (D240).</p>
+<p><strong>Every surface names the code that ran.</strong> An installed package reports its
+release, such as <code>5.3.0</code>. Run from a git checkout that is not exactly at the
+release tag, the tool reports <code>5.3.0+dev.&lt;short sha&gt;</code> on <code>--version</code>, in every
+MCP reply and in scan history, so a development build's scores never join the
+published release's history (D249).</p>
 <h2 id="scoring-standard">Scoring standard</h2>
 <p>One rubric, applied uniformly, published in full at
 <a href="standard.html">docs/standard.md</a>: the aspects, their weights, the
@@ -552,7 +567,7 @@ instead of an invokable skill:
 <a href="ide-agent-integration.html#invokable-skill--slash-command">docs/ide-agent-integration.md</a>.</p>
 <h2 id="github-action">GitHub Action</h2>
 <p>This repo ships <code>action.yml</code>, usable as a composite action:</p>
-<pre><code class="language-yaml">- uses: marshallguillory86/maintainability-agent@v5.2.0
+<pre><code class="language-yaml">- uses: marshallguillory86/maintainability-agent@v5.3.0
   with:
     config: maintainability-agent.json
     changed-only: main...HEAD

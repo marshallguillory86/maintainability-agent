@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _characterization import pinned
 
 from maintainability_audit import scoring
 from maintainability_audit._derive import ANALYZER_COLUMN
@@ -61,12 +60,8 @@ VARIANTS = {
         "5b6e96228c350c5a"),
     "measured_coverage": (
         lambda row: (_report(row, test_suite={"coverage_percent": 55.0}), None), "9353dc3c32244b53"),
-    "analyzer_external": (lambda row: (_report(row), _external(row)), "f154f8c5650c8087"),
+    "analyzer_external": (lambda row: (_report(row), _external(row)), "48a4838f0ee7361a"),
 }
-
-# D256: Python 3.12's compensated sum() moves one corpus row across a
-# rounding boundary, so these variants have a second pinned digest.
-ON_PYTHON_312 = {"analyzer_external": "48a4838f0ee7361a"}
 
 
 def _digest(variant) -> str:  # noqa: ANN001
@@ -80,7 +75,25 @@ def _digest(variant) -> str:  # noqa: ANN001
 @pytest.mark.parametrize("name", sorted(VARIANTS))
 def test_score_evidence_is_pinned(name: str) -> None:
     variant, expected = VARIANTS[name]
-    assert _digest(variant) == pinned(expected, ON_PYTHON_312.get(name))
+    assert _digest(variant) == expected
+
+
+def _without_hotspot(variant):  # noqa: ANN001, ANN202
+    def twin(row: dict) -> tuple[dict, ExternalPressures | None]:
+        report, external = variant(row)
+        report.pop("tdd_structure", None)
+        return report, external
+    return twin
+
+
+def test_the_unpaired_variant_reaches_the_cap() -> None:
+    """D252: the variant pins the cap only if some row is held by it.
+
+    Dropping the unpaired hotspot from the variant has to move its digest,
+    or the cap could be deleted from the scorer and the pin would hold.
+    """
+    variant, _ = VARIANTS["unpaired_hotspot"]
+    assert _digest(variant) != _digest(_without_hotspot(variant))
 
 
 _REAL_VERIFICATION = scoring.verification

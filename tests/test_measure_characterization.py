@@ -61,7 +61,7 @@ def test_built_in_row_has_every_key_in_order(module, tree: Path) -> None:
     assert list(row) == BASE_KEYS
     assert row["repo"] == "tiny"
     assert row["pinned_commit"] == "c" * 40
-    assert row["tool_version"] == module.VERSION
+    assert row["tool_version"] == module.running_version()
     assert row["scanner_fingerprint"] == module.scanner_fingerprint()
     assert row["files"] == 2  # m.py and README.md
     assert row["declarations"] >= 1

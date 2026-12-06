@@ -344,7 +344,7 @@ class _Parser:
         return ast.Dict(keys=keys, values=values)
 
     def entry(self) -> tuple[ast.expr | None, ast.expr]:
-        """One object entry. Keys are text, as a Python dict's string keys are."""
+        """One object entry. A named or quoted key is text and a numeric key a number, as in Python."""
         if self.at("..."):
             self.pos += 1
             return None, self.expression()
@@ -353,7 +353,7 @@ class _Parser:
             key = self.expression()
             self.expect("]")
         elif tok.kind in ("name", "num", "text"):
-            key = ast.Constant(value=tok.value)
+            key = ast.Constant(value=0 if tok.kind == "num" else tok.value)
         else:
             raise _Unreadable
         if self.at(":"):
@@ -560,9 +560,14 @@ def _substitution_reads(tokens: list[_Tok]) -> list[tuple[int, str]]:
     return reads
 
 
+#: Compound assignments: a write to the name, as Python's `+=` is, not a read.
+_COMPOUND = frozenset({"+=", "-=", "*=", "/=", "%=", "**=", "&=", "|=", "^=", "<<=", ">>=", ">>>=",
+                       "&&=", "||=", "??="})
+
+
 def _is_read(before: str, after: str) -> bool:
     """A name between these two tokens is read, not a property, a target or an object key."""
-    if before in _MEMBER_ACCESS or before in _DECLARATIONS or after == "=":
+    if before in _MEMBER_ACCESS or before in _DECLARATIONS or after == "=" or after in _COMPOUND:
         return False
     return not (after == ":" and before in ("{", ","))
 

@@ -14,10 +14,10 @@ finding is reported only and moves no score.
 """
 from __future__ import annotations
 
-import copy
 from pathlib import Path
 
 import pytest
+from _test_honesty_fixtures import computed_of, report_of
 
 FLAGGED = {
     "direct": "def test_add():\n    assert add(a, b) == a + b\n",
@@ -51,19 +51,8 @@ STATED = {
 }
 
 
-def _report(tmp_path: Path, files: dict[str, str]) -> dict:
-    from maintainability_audit.config import load_config
-    from maintainability_audit.report import build_report
-
-    root = tmp_path / "tree"
-    for rel, text in files.items():
-        (root / rel).parent.mkdir(parents=True, exist_ok=True)
-        (root / rel).write_text(text, encoding="utf-8")
-    return build_report(root, copy.deepcopy(load_config(None)), run_analyzers=False)
-
-
-def _computed(report: dict) -> set[tuple[str, int]]:
-    return {(item["path"], item["line"]) for item in report["test_honesty"]["computed_expected"]}
+_report = report_of
+_computed = computed_of
 
 
 @pytest.mark.parametrize("name", sorted(FLAGGED))

@@ -159,3 +159,61 @@ def test_the_report_names_a_javascript_finding(tmp_path: Path) -> None:
 
     assert "src/add.test.js:2" in markdown
     assert "Ken Pugh" in markdown
+
+
+#: The reader's own reach: each JavaScript or TypeScript form it must read
+#: through to reach the Python rule, beside one it must not misread.
+READ_THROUGH = {
+    "regex literal before the assertion": _test("  const re = /a+b\\/[/]/gi;\n"
+                                                "  expect(add(a, b)).toBe(a / b);\n"),
+    "division after a closing bracket": _test("  expect(ratio(xs)).toBe((a + b) / n);\n"),
+    "array expectation": _test("  expect(pair(a, b)).toEqual([a * b, ...rest, , 1]);\n"),
+    "ternary expectation": _test("  expect(pick(a, b)).toBe(flag ? a * b : 0);\n"),
+    "unary and logical operands": _test("  expect(f(a)).toBe(-a * b || !c && typeof d);\n"),
+    "constructed subject": _test("  expect(new Money(a).cents).toBe(a * 100);\n"),
+    "optional chaining": _test("  expect(obj?.f?.(x)).toBe(a?.b * c?.[0]);\n"),
+    "subscript and private field": _test("  expect(this.#total(xs)[0]).toBe(xs[0] * rate);\n"),
+    "tagged template subject": _test("  expect(sql`select`).toBe(a * b);\n"),
+    "awaited assert": "it('x', async function () {\n  assert.equal(await sum(a, b), a + b);\n});\n",
+    "generic cast": _test("  expect(parse(x) as Array<number>[]).toEqual(a * b);\n"),
+    "object-type cast": _test("  expect(parse(x) as { n: number }).toEqual(a * b);\n"),
+    "increment beside": _test("  let i = 0;\n  i++;\n  ++i;\n  expect(add(a, b)).toBe(a + b);\n"),
+    "class method": "class T {\n  check() {\n    expect(sum(a, b)).toBe(a + b);\n  }\n}\n",
+    "escaped quote in a string": _test("  const s = 'it\\'s';\n  expect(add(a, b)).toBe(a + b);\n"),
+    "nested template substitution": _test("  const s = `${ {a: `${x}`}.a }`;\n"
+                                          "  expect(add(a, b)).toBe(a + b);\n"),
+    "block comment over lines": _test("  /* one\n     two */\n  expect(add(a, b)).toBe(a + b);\n"),
+    "exponent right to left": _test("  expect(power(a, b)).toBe(a ** b ** 2);\n"),
+}
+
+NOT_READ = {
+    "object keys are text, as a Python dict's are": _test("  expect(f(a)).toEqual({ total: a * b, ...o });\n"),
+    "computed and quoted keys": _test("  expect(f(a)).toEqual({ [k]: a * b, 'q': 1, 2: c, d });\n"),
+    "object method is not read": _test("  expect(f(a)).toEqual({ m() { return a * b; } });\n"),
+    "arrow function value": _test("  expect(f(a)).toEqual(() => a * b);\n"),
+    "arrow with one name": _test("  expect(f(a)).toEqual(x => a * b);\n"),
+    "statement word where a value belongs": _test("  expect(f(a)).toEqual(function () {});\n"),
+    "bitwise is not arithmetic": _test("  expect(mask(a)).toBe(a | b);\n"),
+    "if block is not a function": "if (x) {\n  expect(add(a, b)).toBe(a + b);\n}\n",
+    "assertion outside a function": "expect(add(a, b)).toBe(a + b);\n",
+    "unclosed expect": _test("  expect(add(a, b)).toBe(a +\n"),
+    "unknown punctuation": _test("  expect(add(a, b)).toBe(@a * b);\n"),
+    "a regex that never closes": _test("  const re = /abc\n  expect(add(2, 3)).toBe(5);\n"),
+    "a member that is not a name": _test("  expect(add(a, b)).toBe(a.1 * b);\n"),
+    "an unclosed cast": _test("  expect(parse(x) as (number).toBe(a * b);\n"),
+    "an unclosed template": "test('x', () => {\n  const s = `abc\n",
+    "unclosed TypeScript annotation": _test("  const expected: number\n  expect(add(a, b)).toBe(expected);\n"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(READ_THROUGH))
+def test_the_reader_reads_through_each_form_to_the_rule(tmp_path: Path, name: str) -> None:
+    source = READ_THROUGH[name]
+
+    assert _computed(_report(tmp_path, {"src/add.test.ts": source})) == {
+        ("src/add.test.ts", _assertion_line(source))}
+
+
+@pytest.mark.parametrize("name", sorted(NOT_READ))
+def test_a_form_the_rule_calls_stated_or_the_reader_cannot_read_is_not_reported(tmp_path: Path, name: str) -> None:
+    assert _computed(_report(tmp_path, {"src/add.test.ts": NOT_READ[name]})) == set()

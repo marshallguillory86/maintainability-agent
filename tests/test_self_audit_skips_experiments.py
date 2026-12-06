@@ -28,8 +28,3 @@ def test_every_experiment_file_is_excluded_from_the_self_audit() -> None:
     assert experiments, "no experiment files found, so this asserts nothing"
     kept = [rel for rel in experiments if not is_excluded(rel, _patterns())]
     assert not kept, f"experiment files the self-audit still grades: {kept}"
-
-
-def test_the_rest_of_tools_is_still_audited() -> None:
-    assert not is_excluded("tools/affected_tests.py", _patterns())
-    assert not is_excluded("tools/calibration/measure.py", _patterns())

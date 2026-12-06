@@ -9443,11 +9443,55 @@ tests/test_self_audit_still_grades_the_rest_of_tools.py.
 tools/calibration/measure.py and its siblings, which the enumerated test
 reports; the two-path version caught only measure.py by name.
 
+### D255 — Closed: an unclosed regex in a JavaScript test stalled the audit (High)
+
+Found on 2026-12-05 by the hostile audit of the JavaScript and TypeScript
+computed-expectation reader, before it merged. A regex literal that never
+closed consumed only its slash, so the next `/` started another scan of the rest
+of the line: time grew with the square of the line's length, about a minute for
+a 64 KB line of `/[`, and the report waited on it. The unclosed regex now runs
+to the end of its line as one literal, so lexing is linear and only that line is
+hidden.
+
+*Closing tests:* test_a_long_unclosed_regex_class_reads_in_linear_time and
+test_a_regex_that_never_closes_hides_only_the_rest_of_its_line in
+tests/test_expected_values_are_stated_in_javascript.py.
+
+*Mutation:* the tests were committed first (028a0f5) and failed before the fix
+(`/[` x 20000 took about 25 seconds and dropped the next line's assertion).
+
+### D256 — Closed: the JavaScript reader reported stated values and slowed on large files (Medium)
+
+Found on 2026-12-05 by the same audit, before merge. A name re-bound in an
+inner block, a name read only inside a template substitution, and a `{` inside a
+string within `${...}` each made a stated expectation look computed or hid a
+real one; collecting each function's assertions rescanned the whole file per
+function, quadratic in the number of tests. A name bound more than once now has
+no known value, template substitutions count as reads, substitutions end past
+the strings and templates inside them, and each function's assertions are found
+by bisection. Compound assignment counts as a write and a numeric key as a
+number, as in the Python rule. Concise arrow bodies, generic functions and
+assertions holding JSX stay unread, and the reader's documentation names them.
+
+*Closing tests:* test_a_stated_expected_value_in_a_javascript_test_is_not_reported
+(the shadowing, template-read and substitution cases),
+test_an_expected_value_computed_in_a_javascript_test_is_reported (the
+compound-assignment and numeric-key cases),
+test_many_functions_in_one_file_read_in_near_linear_time and
+test_templates_nested_past_the_recursion_limit_are_skipped_not_fatal in
+tests/test_expected_values_are_stated_in_javascript.py.
+
+*Mutation:* each case was committed failing before its fix (665fde4, c508e3f,
+96352d4, 989e75e, 4ad2663); 8000 functions took 4.2 seconds against a 2-second
+bound before bisection.
+
 ## Disposition
 
 **D252 and D253 are open (Low).** Both are test and labelling gaps from the 2026-12-05 audit of the D249 batch; neither changes a score, and Low entries do not block a release.
 
-D250, D251 and D254 closed on 2026-12-05, from the same audit: a shallow clone ahead of its tag was labelled as the release, one failed git read pinned the release label for the life of the process, and the guard on the experiments exclusion checked two files instead of every tool.
+D255 and D256 closed on 2026-12-05, before the JavaScript reader merged: an unclosed regex stalled the audit for minutes, and re-bound names, template reads and braces in substitution strings made stated expectations look computed.
+
+D250, D251 and D254 closed on 2026-12-05, from the audit of the D249 batch: a shallow clone ahead of its tag was labelled as the release, one failed git read pinned the release label for the life of the process, and the guard on the experiments exclusion checked two files instead of every tool.
 
 D249 closed on 2026-12-05: a checkout ahead of its tag reported the released version, so two scores labelled 5.1.3 came from different code; a checkout off its `v<version>` tag now reports `<version>+dev.<short sha>` on every surface and in scan history, and starts its own history series.
 

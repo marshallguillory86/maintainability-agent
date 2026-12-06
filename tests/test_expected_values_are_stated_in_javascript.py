@@ -57,7 +57,7 @@ STATED = {
     "a call on the expected side": _test("  expect(add(a, b)).toBe(sum(a, b));\n"),
     "string concatenation": _test("  expect(greet(name)).toBe('Hello, ' + name);\n"),
     "template literal without substitutions": _test("  expect(greet()).toBe(`hello`);\n"),
-    "template literal with substitutions": _test("  expect(greet(name)).toBe(`Hello, ${name}`);\n"),
+    "template literal with substitutions": _test("  expect(total(items)).toBe(`Total: ${price * qty}`);\n"),
     "identifier bound to a literal": _test("  const expected = 5;\n"
                                            "  expect(add(2, 3)).toBe(expected);\n"),
     "relation between two results": _test("  const single = measure(a);\n  const plain = measure(b);\n"
@@ -209,13 +209,14 @@ READ_THROUGH = {
     # numeric key is a number, not text.
     "compound assignment is a write": _test("  let expected = price * qty;\n  expected += 1;\n"
                                             "  expect(total()).toBe(expected);\n"),
+    "computed object key": _test("  expect(f(a)).toEqual({ [k]: a * b });\n"),
     "numeric object key": _test("  expect(f(a)).toEqual({1: a * b});\n"),
     "exponent right to left": _test("  expect(power(a, b)).toBe(a ** b ** 2);\n"),
 }
 
 NOT_READ = {
     "object keys are text, as a Python dict's are": _test("  expect(f(a)).toEqual({ total: a * b, ...o });\n"),
-    "computed and quoted keys": _test("  expect(f(a)).toEqual({ [k]: a * b, 'q': 1, 2: c, d });\n"),
+    "a quoted key is text": _test("  expect(f(a)).toEqual({ 'q': a * b, d });\n"),
     "object method is not read": _test("  expect(f(a)).toEqual({ m() { return a * b; } });\n"),
     "arrow function value": _test("  expect(f(a)).toEqual(() => a * b);\n"),
     "arrow with one name": _test("  expect(f(a)).toEqual(x => a * b);\n"),
@@ -225,11 +226,12 @@ NOT_READ = {
     "assertion outside a function": "expect(add(a, b)).toBe(a + b);\n",
     "unclosed expect": _test("  expect(add(a, b)).toBe(a +\n"),
     "unknown punctuation": _test("  expect(add(a, b)).toBe(@a * b);\n"),
-    "a regex that never closes": _test("  const re = /abc\n  expect(add(2, 3)).toBe(5);\n"),
+    "a regex that never closes": _test("  const re = /abc expect(add(a, b)).toBe(a + b)\n"),
     "a member that is not a name": _test("  expect(add(a, b)).toBe(a.1 * b);\n"),
     "an unclosed cast": _test("  expect(parse(x) as (number).toBe(a * b);\n"),
-    "an unclosed template": "test('x', () => {\n  const s = `abc\n",
-    "unclosed TypeScript annotation": _test("  const expected: number\n  expect(add(a, b)).toBe(expected);\n"),
+    "an unclosed template": "test('x', () => {\n  const s = `abc\n  expect(add(a, b)).toBe(a + b);\n});\n",
+    "an annotation with no value gives none": _test("  let expected: number\n  total = price * qty\n"
+                                                    "  expect(add(a, b)).toBe(expected);\n"),
 }
 
 

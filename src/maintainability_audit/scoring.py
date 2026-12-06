@@ -337,6 +337,43 @@ def score_evidence(
         unpaired_hotspot=unpaired_hotspot,
         not_applicable=not_applicable,
     )
+    low, high = _widened_range(
+        evidence, external, aspects, untested, unpaired_hotspot, not_applicable
+    )
+
+    # Banded from the *floor*, not the point estimate, so concealment is
+    # monotonically unprofitable — see `_grade_on_the_floor`.
+    grade, blockers = _grade_on_the_floor(
+        evidence, pressures, aspects, untested, (overall, low, high), not_applicable
+    )
+    if unpaired_hotspot:
+        blockers = [
+            *blockers,
+            "unpaired fail-band production unit: testability capped at 4.0",
+        ]
+    document = _score_document(
+        aspects, rounded_categories, overall, (low, high), grade, blockers, normalized,
+        _worst_first(normalized), verification(evidence, grade), not_applicable,
+    )
+    document["analyzer_scored_dimensions"] = analyzer_scored(external)
+    return document
+
+
+def _worst_first(normalized: dict[str, float | None]) -> list[tuple[str, float]]:
+    """The measured dimensions, highest multiple of the median first."""
+    measurable = {name: value for name, value in normalized.items() if value is not None}
+    return sorted(measurable.items(), key=lambda item: -item[1])
+
+
+def _widened_range(
+    evidence: NormalizedEvidence,
+    external: ExternalPressures | None,
+    aspects: dict[str, float | None],
+    untested: bool | None,
+    unpaired_hotspot: bool,
+    not_applicable: frozenset[str],
+) -> tuple[float, float]:
+    """The overall's bounds, widened for every disagreement between sources."""
     low, high = overall_bounds(
         aspects,
         untested=untested,
@@ -354,26 +391,7 @@ def score_evidence(
     # And within the analyzer tier itself: independent tools disagreeing
     # on one concept is uncertainty about the code, priced into the
     # interval and never averaged into the estimate (ADR 006 §4).
-    low, high = widen_for_spread(external, (low, high))
-
-    # Banded from the *floor*, not the point estimate, so concealment is
-    # monotonically unprofitable — see `_grade_on_the_floor`.
-    grade, blockers = _grade_on_the_floor(
-        evidence, pressures, aspects, untested, (overall, low, high), not_applicable
-    )
-    if unpaired_hotspot:
-        blockers = [
-            *blockers,
-            "unpaired fail-band production unit: testability capped at 4.0",
-        ]
-    measurable = {name: value for name, value in normalized.items() if value is not None}
-    worst = sorted(measurable.items(), key=lambda item: -item[1])
-    document = _score_document(
-        aspects, rounded_categories, overall, (low, high), grade, blockers, normalized, worst,
-        verification(evidence, grade), not_applicable,
-    )
-    document["analyzer_scored_dimensions"] = analyzer_scored(external)
-    return document
+    return widen_for_spread(external, (low, high))
 
 
 

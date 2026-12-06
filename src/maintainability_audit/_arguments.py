@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 
-from .config import VERSION
+from ._effective_version import running_version
 
 
 def _add_gate_arguments(parser: argparse.ArgumentParser) -> None:
@@ -49,6 +49,14 @@ def _add_gate_arguments(parser: argparse.ArgumentParser) -> None:
              "and never runs the opt-in test suite. Exits 1 when something "
              "blocks, silently 0 when nothing does.",
     )
+    _add_comparison_gates(parser)
+
+
+def _add_comparison_gates(parser: argparse.ArgumentParser) -> None:
+    """The gates that judge a run against something else: the work order,
+    an ask, or the previous comparable scan. Registered after the
+    `_add_gate_arguments` flags so `--help` lists them in the same order.
+    """
     parser.add_argument(
         "--conformance",
         metavar="REVSPEC",
@@ -122,7 +130,7 @@ def _add_artifact_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--version", action="version", version=f"maintainability-agent {VERSION}")
+    parser.add_argument("--version", action="version", version=f"maintainability-agent {running_version()}")
     parser.add_argument("--root", default=".", help="Repository root to scan.")
     parser.add_argument("--config", help="Path to JSON config.")
     # Default None, not "markdown": the TTY question (8.4) only fires

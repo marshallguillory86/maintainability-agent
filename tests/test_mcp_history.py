@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from maintainability_audit._calibration import CALIBRATION_C
+from maintainability_audit._effective_version import running_version
 from maintainability_audit._handoff import prompt_items, prompt_targets
 from maintainability_audit._identity import finding_fingerprints
 from maintainability_audit._scan_history import (
@@ -21,7 +22,7 @@ from maintainability_audit._scan_history import (
     record_of,
 )
 from maintainability_audit.cli import main
-from maintainability_audit.config import CONFIG_FILENAME, VERSION, load_config
+from maintainability_audit.config import CONFIG_FILENAME, load_config
 from maintainability_audit.mcp_server import (
     SERVER_INSTRUCTIONS,
     audit_repository,
@@ -246,7 +247,7 @@ def _seed_before_second_return(root: Path) -> str:
     present = record_of(
         report,
         config,
-        VERSION,
+        running_version(),
         CALIBRATION_C,
         tuple(sorted(finding_fingerprints(report))),
         targeted=(target,),
@@ -395,7 +396,7 @@ def _seed_cleared_then_returned_series(root: Path) -> str:
         record = record_of(
             report,
             config,
-            VERSION,
+            running_version(),
             CALIBRATION_C,
             tuple(sorted(finding_fingerprints(report))),
             targeted=targets if targeted else (),

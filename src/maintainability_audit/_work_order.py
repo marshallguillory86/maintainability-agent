@@ -387,19 +387,45 @@ def work_order(
         + _items_from_idioms(report)
         + _items_from_unpaired(report)
     )
+    items = _priced_items(report, raw, include_reconsider)
+    items.extend(_items_from_semantic(report))
+    items.sort(key=_work_order_key)
+    return items
 
-    # Two recomputations per class, and the second is the one worth
-    # printing. The published estimate is the mean of the *rounded*
-    # categories — deliberately, so the overall is the mean of the
-    # numbers beside it — which makes it a step function. Clearing one
-    # oversized declaration out of four therefore moves it by exactly
-    # 0.0, measured, on a repository where clearing all four moves it
-    # 0.2. A work order quoting per-item deltas quotes zeros and cannot
-    # order anything, so each item also carries what clearing its whole
-    # class is worth, and that is what the ordering uses.
+
+def _work_order_key(item: dict[str, Any]) -> tuple[int, float, int, str]:
+    """Band first, then what clearing the whole class is worth."""
+    return (
+        BAND_ORDER[item["band"]], -item["class_delta"],
+        # Within a class every delta is identical, so severity is what
+        # actually orders the work a reader will do first.
+        -item["severity"], item["path"])
+
+
+def _class_counts(raw: list[dict[str, Any]]) -> dict[str, int]:
+    """How many raw items each finding class has."""
     counts: dict[str, int] = {}
     for entry in raw:
         counts[entry["finding_class"]] = counts.get(entry["finding_class"], 0) + 1
+    return counts
+
+
+def _priced_items(
+    report: dict[str, Any], raw: list[dict[str, Any]], include_reconsider: bool,
+) -> list[dict[str, Any]]:
+    """Raw items banded and priced, Reconsider dropped unless asked for.
+
+    Two recomputations per class, and the second is the one worth
+    printing. The published estimate is the mean of the *rounded*
+    categories — deliberately, so the overall is the mean of the
+    numbers beside it — which makes it a step function. Clearing one
+    oversized declaration out of four therefore moves it by exactly
+    0.0, measured, on a repository where clearing all four moves it
+    0.2. A work order quoting per-item deltas quotes zeros and cannot
+    order anything, so each item also carries what clearing its whole
+    class is worth, and that is what the ordering uses.
+    """
+    counts = _class_counts(raw)
     per_class: dict[str, float] = {}
     class_delta: dict[str, float] = {}
     items: list[dict[str, Any]] = []
@@ -428,13 +454,6 @@ def work_order(
             "class_count": counts[name],
             "verification": weight.verification,
         })
-
-    items.extend(_items_from_semantic(report))
-    items.sort(key=lambda item: (
-        BAND_ORDER[item["band"]], -item["class_delta"],
-        # Within a class every delta is identical, so severity is what
-        # actually orders the work a reader will do first.
-        -item["severity"], item["path"]))
     return items
 
 

@@ -69,6 +69,12 @@ FOUNDATIONS = {"_metrics_types", "_masking", "_hotspots", "_scan_history", "conf
                # and the CLI — and because it measures nothing, reads no
                # repository and imports only `config` and the stdlib.
                "_running_version",
+               # `_effective_version` is the version every surface prints:
+               # the release, or `<release>+dev.<sha>` for this project's
+               # own checkout off its tag (D249). A foundation for the same
+               # reason as `_running_version`; it imports only `config` and
+               # `git_tools`, both foundations.
+               "_effective_version",
                "git_tools", "instructions", "_semantic_policy",
                # `_user_config` is the XDG user tier and its state (D13):
                # file reads and atomic writes, no internal imports.
@@ -147,6 +153,9 @@ SCANNERS = {"metrics", "_discovery", "_practice", "duplication", "deadcode", "id
             # Path pairing and TDD-shaped constructs. Not chronology.
             "_test_pairing",
             "_test_honesty",
+            # Reads JavaScript and TypeScript tests for `_test_honesty`,
+            # over the tokens `_js_tokens` cuts the source into.
+            "_js_expectations", "_js_tokens",
             "_spectables", "_account_switch",
             # Reads build manifests to name the command that runs the tests.
             # A scanner because it reads the tree; it never runs anything,

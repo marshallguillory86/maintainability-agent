@@ -21,6 +21,7 @@ from typing import Any
 
 from ._catalog import PRESENTATIONS
 from ._changed_code_policy import failures as policy_failures
+from ._effective_version import running_version
 from ._grant_ledger import (
     ALLOWED_ROOTS_ENV as ALLOWED_ROOTS_ENV,  # noqa: PLC0414 - re-export
 )
@@ -50,7 +51,6 @@ from ._stored_grants import (
 from ._user_config import mark_repo_seen
 from .config import (
     CONFIG_FILENAME,
-    VERSION,
     analyzers_run_default,
     discovered_config,
     load_config,
@@ -402,7 +402,7 @@ def _top_level_result(report: dict[str, Any], root: Path, status: str,
     """The keys every format carries, before presentation shaping."""
     result = {
         "agent": "maintainability-agent",
-        "agent_version": VERSION,
+        "agent_version": running_version(),
         # Stated on both kinds of reply, so "did this produce a result?"
         # is one key a consumer can read rather than the absence of
         # another (D26/D27).

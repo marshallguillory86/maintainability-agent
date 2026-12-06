@@ -8,6 +8,7 @@ from pathlib import Path
 from ._arguments import add_arguments
 from ._backfill import backfill
 from ._calibration import CALIBRATION_C
+from ._effective_version import running_version
 from ._first_run import (
     _stdin_is_a_tty,
     ask_presentation,
@@ -37,7 +38,6 @@ from .baseline import (
 )
 from .config import (
     DEFAULT_CONFIG,
-    VERSION,
     analyzers_run_default,
     discovered_config,
     load_config,
@@ -490,7 +490,7 @@ def _backfill_action(parser: argparse.ArgumentParser, args: argparse.Namespace,
     history_path = repository_path(
         root, config.get("paths", {}).get("history"), DEFAULT_HISTORY_PATH)
     try:
-        count = backfill(root, args.backfill, config, VERSION, CALIBRATION_C,
+        count = backfill(root, args.backfill, config, running_version(), CALIBRATION_C,
                          history_path, interval=args.backfill_interval)
     except ValueError as error:
         parser.error(str(error))

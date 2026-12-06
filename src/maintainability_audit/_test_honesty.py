@@ -18,6 +18,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from ._js_expectations import JS_SUFFIXES, function_scopes
 from ._metrics_types import is_test_path
 from ._oracle import SUPPRESSION_MARKERS, _is_quoted
 from .source import SourceIndex
@@ -119,23 +120,35 @@ def _computed_lines(tree: ast.AST) -> set[int]:
     lines: set[int] = set()
     for function in ast.walk(tree):
         if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            lines |= _FunctionScope(function).computed_lines()
+            lines |= _FunctionScope.of(function).computed_lines()
     return lines
 
 
 class _FunctionScope:
-    """One test function's local names, read once, for its comparisons."""
+    """One test function's local names, read once, for its comparisons.
 
-    def __init__(self, function: ast.AST) -> None:
-        self.function = function
+    Built from a Python function by `of`, and from a JavaScript or TypeScript
+    function by `_js_expectations.function_scopes`, which translates that
+    language's expressions into these same nodes so one rule judges both.
+    """
+
+    def __init__(self, equalities: list[tuple[ast.AST, ast.AST, int]],
+                 assigned: dict[str, ast.AST], reads: Counter) -> None:
+        self.equalities = equalities
         # One hop through a local name: `expected = price * qty` or
         # `result = total(items)` stands for its value.
-        self.assigned = {target.id: node.value for node in ast.walk(function)
-                         if isinstance(node, ast.Assign)
-                         for target in node.targets if isinstance(target, ast.Name)}
-        self.from_calls = {name for name, value in self.assigned.items() if _calls(value)}
-        self.reads = Counter(node.id for node in ast.walk(function)
-                             if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load))
+        self.assigned = assigned
+        self.from_calls = {name for name, value in assigned.items() if _calls(value)}
+        self.reads = reads
+
+    @classmethod
+    def of(cls, function: ast.AST) -> _FunctionScope:
+        assigned = {target.id: node.value for node in ast.walk(function)
+                    if isinstance(node, ast.Assign)
+                    for target in node.targets if isinstance(target, ast.Name)}
+        reads = Counter(node.id for node in ast.walk(function)
+                        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load))
+        return cls(_equalities(function), assigned, reads)
 
     def resolved(self, side: ast.AST) -> ast.AST:
         return self.assigned.get(side.id, side) if isinstance(side, ast.Name) else side
@@ -148,25 +161,32 @@ class _FunctionScope:
         return _computes(self.resolved(side), self.from_calls)
 
     def computed_lines(self) -> set[int]:
-        return {line for left, right, line in _equalities(self.function)
+        return {line for left, right, line in self.equalities
                 if (_subject(self.resolved(left)) and self.expectation(right))
                 or (_subject(self.resolved(right)) and self.expectation(left))}
 
 
+def _computed_in(suffix: str, text: str) -> set[int]:
+    """Lines of one test file whose comparison computes its expected value."""
+    if suffix in JS_SUFFIXES:
+        return {line for scope in function_scopes(text)
+                for line in _FunctionScope(*scope).computed_lines()}
+    try:
+        return _computed_lines(ast.parse(text))
+    except (SyntaxError, ValueError):
+        return set()
+
+
 def computed_expectations(root: Path, files: list[Path], source: SourceIndex) -> list[dict[str, Any]]:
-    """Every Python test comparison whose expected value is computed in the test."""
+    """Every Python, JavaScript or TypeScript test comparison whose expected value is computed in the test."""
     found: list[dict[str, Any]] = []
     for path in sorted(files):
         rel = path.relative_to(root).as_posix()
-        if path.suffix != ".py" or not is_test_path(rel):
+        if (path.suffix != ".py" and path.suffix not in JS_SUFFIXES) or not is_test_path(rel):
             continue
         text = source.lines(path)
-        try:
-            tree = ast.parse("\n".join(text))
-        except (SyntaxError, ValueError):
-            continue
         found.extend({"path": rel, "line": line, "text": text[line - 1].strip()[:180]}
-                     for line in sorted(_computed_lines(tree)))
+                     for line in sorted(_computed_in(path.suffix, "\n".join(text))))
     return found
 
 

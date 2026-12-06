@@ -1,0 +1,12 @@
+{
+  "description": "What the computed-expectation check reads in JavaScript and TypeScript tests (Decision 19). Assertion forms are equality assertions only; the words are JavaScript's own grammar. Read by _js_tokens.py and _js_expectations.py.",
+  "expect_matchers": [["toBe"], ["toEqual"], ["toStrictEqual"], ["to", "equal"], ["to", "deep", "equal"], ["to", "eql"]],
+  "assert_methods": ["equal", "strictEqual", "deepEqual", "deepStrictEqual"],
+  "declarations": ["const", "let", "var"],
+  "statement_words": ["const", "let", "var", "function", "class", "async", "return", "if", "else", "for",
+                      "while", "do", "switch", "case", "break", "continue", "try", "catch", "finally",
+                      "throw", "import", "export", "yield"],
+  "control_heads": ["if", "for", "while", "switch", "catch", "with"],
+  "before_expression": ["return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void",
+                        "throw", "instanceof", "yield", "await"]
+}

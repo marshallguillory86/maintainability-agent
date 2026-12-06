@@ -70,12 +70,25 @@ and none becomes a work-order item by itself:
   (`@pytest.mark.skip`, `xfail`, `unittest.skip`, `it.skip`, `xit`,
   `test.todo` and the like). A suite reports these as something other than a
   failure, so a skip reads as a pass to anyone who only sees the result.
-- **Tests that compute their expected value.** In Python test files, a
-  comparison whose one side calls the code under test and whose other side
-  does arithmetic on variables, such as `assert add(a, b) == a + b`. The test
+- **Tests that compute their expected value.** In Python, JavaScript and
+  TypeScript test files, a comparison whose one side calls the code under
+  test and whose other side does arithmetic on variables, such as
+  `assert add(a, b) == a + b` or `expect(add(a, b)).toBe(a + b)`. The test
   re-does the work and passes whatever the code returns. Arithmetic on
-  literals (`2 * 60`), path joins, relations between two results and an input
-  size compared with an output are not reported.
+  literals (`2 * 60`), text (a path join, a concatenation, a template
+  literal), a call on the expected side, relations between two results and an
+  input size compared with an output are not reported. In JavaScript and
+  TypeScript the forms read are Jest and Vitest `expect(a).toBe`, `toEqual`
+  and `toStrictEqual`, chai `expect(a).to.equal`, `to.deep.equal` and
+  `to.eql`, and `assert.equal`, `strictEqual`, `deepEqual` and
+  `deepStrictEqual`. Negated and asynchronous matchers (`.not`, `.resolves`),
+  other assertion libraries, and an assertion the reader cannot parse are not
+  read. Neither are a concise arrow body
+  (`it('adds', () => expect(add(a, b)).toBe(a + b))`), the body of a generic
+  function (`function check<T>() {...}`) or an assertion holding JSX
+  (`expect(render(<Sum a={a} />))`). A name bound more than once in one test,
+  such as a `const` in an inner block, has no known value, so nothing is
+  reported through it.
 - **Spectables specifications.** Where the repository keeps `.spectable`
   files, the report reads them and names three authoring mistakes from the
   Spectables grammar: a table row with the wrong number of cells, a repeated

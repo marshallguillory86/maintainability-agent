@@ -17,12 +17,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from ._effective_version import running_version
 from ._mcp_setup import run_tests_pending, setup_pending, staged_questions
 from ._running_version import version_drift
 from ._security_delegate import scanner_gaps
 from ._test_execution import consented_without_command
 from ._user_config import mark_repo_seen
-from .config import VERSION
 
 
 def _gate(root: Path, config_path: str | None,
@@ -73,7 +73,7 @@ def _envelope(root: Path) -> dict[str, Any]:
     mark_repo_seen(root)
     reply = {
         "agent": "maintainability-agent",
-        "agent_version": VERSION,
+        "agent_version": running_version(),
         "audit_ran": False,
     }
     # Carried on the replies that run no audit, because this is the surface
@@ -171,8 +171,6 @@ def _setup_first(root: Path, reconfigure: bool = False) -> dict[str, Any]:
     already configured, because a user revisiting their answers is not a
     first run and must not have to delete a file to be asked again.
     """
-    from ._first_run import PRESENTATIONS
-
     result = _envelope(root)
     # The staged set, not stage one every time: answering stage one can
     # open stage two, and a host reading questions as data has to be shown
@@ -180,28 +178,42 @@ def _setup_first(root: Path, reconfigure: bool = False) -> dict[str, Any]:
     questions = staged_questions(root)
     result["setup_needed"] = {"questions": questions}
     names = [question["name"] for question in questions]
-    # Said about the questions actually in the reply, not about a flag. A
-    # stage-two reply carried the stage-one preamble — "this repository has
-    # not been set up" above three labor rates that exist *because* it was —
-    # and recited the `default_format` options with no such question in it
-    # (D192).
+    result["setup_instruction"] = _setup_instruction(names, reconfigure)
+    return result
+
+
+def _setup_opening(names: list[str], reconfigure: bool) -> str:
+    """The instruction's first sentence, about the stage actually asked.
+
+    Said about the questions actually in the reply, not about a flag. A
+    stage-two reply carried the stage-one preamble — "this repository has
+    not been set up" above three labor rates that exist *because* it was —
+    and recited the `default_format` options with no such question in it
+    (D192).
+    """
     if "run_pool" in names:
-        opening = (
+        return (
             "The user asked to change this repository's configuration."
             if reconfigure else
             "This repository has not been set up."
         )
-    else:
-        opening = (
-            "This repository's setup is part-answered. These are the "
-            "questions the answers already given opened; the earlier ones "
-            "are recorded and are not asked again."
-        )
+    return (
+        "This repository's setup is part-answered. These are the "
+        "questions the answers already given opened; the earlier ones "
+        "are recorded and are not asked again."
+    )
+
+
+def _setup_instruction(names: list[str], reconfigure: bool) -> str:
+    """Prose telling the relaying agent to ask these questions and stop."""
+    from ._first_run import PRESENTATIONS
+
+    opening = _setup_opening(names, reconfigure)
     presentation = (
         f" — default_format offers {', '.join(PRESENTATIONS)} —"
         if "default_format" in names else ""
     )
-    result["setup_instruction"] = (
+    return (
         f"{opening} No audit ran and no score was produced. Ask the user "
         "every question in setup_needed, offering exactly the options each "
         f"one lists{presentation} and then call audit_repository again with "
@@ -212,4 +224,3 @@ def _setup_first(root: Path, reconfigure: bool = False) -> dict[str, Any]:
         "questions of your own, do not answer on the user's behalf, and do "
         "not report a grade: there is none to report yet."
     )
-    return result

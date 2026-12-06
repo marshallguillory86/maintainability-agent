@@ -17,7 +17,28 @@ def instruction_body(target: str, config: dict[str, Any]) -> str:
     project = pack.get("project_name", "this repository")
     test_policy = pack.get("test_policy", "tests for meaningful behavior changes")
     notes = pack.get("architecture_notes", [])
-    lines = [
+    lines = [*_opening_lines(project, target), *_standards_lines(test_policy)]
+    if notes:
+        lines.extend(["## Project Architecture Notes", ""])
+        lines.extend(f"- {note}" for note in notes)
+        lines.append("")
+    lines.extend(_CLOSEOUT)
+    return "\n".join(lines)
+
+
+_CLOSEOUT = (
+    "## Before Closeout",
+    "",
+    "- Run native tests/lints.",
+    "- Run the maintainability audit.",
+    "- Report commands and results.",
+    "- Keep follow-up recommendations separate from the completed patch.",
+)
+
+
+def _opening_lines(project: str, target: str) -> list[str]:
+    """Title, project and target, then how to run the audit and why."""
+    return [
         "# Maintainability Standards for AI-Assisted Code",
         "",
         f"Project: {project}",
@@ -43,6 +64,12 @@ def instruction_body(target: str, config: dict[str, Any]) -> str:
         "Write code that is easy for the next developer to understand, test, debug, and safely change.",
         "Do not optimize for passing numeric thresholds while making the implementation less clear.",
         "",
+    ]
+
+
+def _standards_lines(test_policy: str) -> list[str]:
+    """The defaults and numeric targets every agent is held to."""
+    return [
         "## Defaults",
         "",
         "- Keep changes small, bounded, and reviewable.",
@@ -64,21 +91,6 @@ def instruction_body(target: str, config: dict[str, Any]) -> str:
         "- Public docs, comments, tests, and code should describe the same behavior.",
         "",
     ]
-    if notes:
-        lines.extend(["## Project Architecture Notes", ""])
-        lines.extend(f"- {note}" for note in notes)
-        lines.append("")
-    lines.extend(
-        [
-            "## Before Closeout",
-            "",
-            "- Run native tests/lints.",
-            "- Run the maintainability audit.",
-            "- Report commands and results.",
-            "- Keep follow-up recommendations separate from the completed patch.",
-        ]
-    )
-    return "\n".join(lines)
 
 
 #: Each agent and the file it actually reads for repo standing

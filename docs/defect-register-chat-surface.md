@@ -9301,7 +9301,7 @@ tests/test_no_silent_truncation_display.py.
 
 *Mutation:* on db79cea with only the tests copied in, the test fails.
 
-### D249 — Open: a checkout ahead of its tag reports the released version (Low)
+### D249 — Closed: a checkout ahead of its tag reported the released version (Low)
 
 Found on 2026-12-05 diagnosing a private iOS repository's report. One repository
 scored test presence 5.0 on 2026-11-25 and 0.0 on 2026-12-05, both reports
@@ -9309,20 +9309,195 @@ labelled 5.1.3 with an unchanged configuration. They came from different code:
 the first from this repository's editable checkout, which already carried
 D238 (merged after the v5.1.3 tag), the second from the published 5.1.3, which
 reads its Xcode test target as production. `__version__` names the last release,
-so code ahead of the tag is reported as that release, and two scores under one
-version cannot be compared. Ruled a Low defect on 2026-12-05.
+so code ahead of the tag was reported as that release, and two scores under one
+version could not be compared. Ruled a Low defect on 2026-12-05.
 
-*Required:* a run from a checkout ahead of its tag reports a version that says
-so (for example a `+dev` suffix with the commit), on every surface that prints
-the version and in scan history.
+`__version__` stays the one literal (D198). `running_version()` in
+`_effective_version.py` is what every surface now prints and what scan history
+records: the plain release for an installed package or a checkout exactly at
+`v<version>`, and `<version>+dev.<short sha>`, a PEP 440 local version, for this
+project's checkout at any other commit, including one whose release is not
+tagged yet. Git is consulted only when the loaded package sits at
+`src/maintainability_audit` under a `pyproject.toml` naming this project, never
+the audited repository's. Git missing, no repository, or a shallow clone without
+the tag answers the plain release, and nothing raises. The surfaces are
+`--version`, the gate replies, the audit result, `server_info`, the MCP server's
+own version, and the history written by audits and by `--backfill`. The version
+drift check (D188) and the MCP server registry still compare the plain release,
+because installed metadata never carries the suffix.
 
-*Falsifier:* pending. It is written first, after 5.2.0 ships.
+A `+dev` version is not comparable with the release: `tool_version` is a
+comparability field compared exactly, so a checkout's scores start their own
+series, and two different dev commits do not join either.
+
+*Considered and deferred, 2026-12-05:* marking uncommitted edits (a `.dirty`
+suffix) on a checkout at its tag. It costs a `git status` on every run, and the
+case that found D249 was committed code. Not built for now; reversible.
+
+*Closing tests:*
+test_a_checkout_at_its_release_tag_reports_the_plain_version,
+test_a_checkout_ahead_of_its_tag_reports_a_dev_version_naming_the_commit,
+test_a_checkout_whose_release_is_not_tagged_yet_reports_a_dev_version,
+test_a_detached_head_ahead_of_the_tag_reports_a_dev_version,
+test_a_detached_head_at_the_tag_reports_the_plain_version,
+test_an_installed_package_inside_an_audited_repository_reports_the_plain_version,
+test_another_projects_checkout_is_never_consulted,
+test_a_source_tree_with_no_git_reports_the_plain_version,
+test_git_missing_reports_the_plain_version,
+test_a_shallow_clone_without_the_tag_reports_a_dev_version (renamed by D250, which
+reversed its expectation),
+test_an_inherited_git_dir_does_not_redirect_the_question,
+test_nothing_raises_on_a_nonsense_release,
+test_the_cli_version_flag_reports_the_running_version,
+test_the_gate_reply_reports_the_running_version,
+test_the_audit_result_reports_the_running_version,
+test_server_info_reports_the_running_version,
+test_scan_history_records_the_running_version,
+test_backfilled_history_records_the_running_version in
+tests/test_a_checkout_ahead_of_its_tag_says_so.py, and
+test_a_dev_version_does_not_join_the_release_series in
+tests/test_a_dev_version_starts_its_own_history_series.py.
+
+*Mutation:* the tests were committed first and 19 of the 20 failed before the
+fix (the comparability test records the existing behaviour and passed).
+Skipping the at-the-tag comparison fails the three tests whose checkout sits at
+the tag (attached, detached, and under an inherited `GIT_DIR`); skipping
+the project-name check fails test_another_projects_checkout_is_never_consulted.
+
+### D250 — Closed: a shallow clone ahead of its tag was labelled as the release (Medium)
+
+Found on 2026-12-05 by the hostile audit of the batch carrying D249. A clone
+of one commit without tags, which is what `actions/checkout` gives by default,
+could not find `v<version>` and answered the plain release, so a checkout ahead
+of the tag wrote scans into the published package's history series: the exact
+mix D249 exists to prevent. The audit reproduced it: tag on commit A, commit B
+on top, `git clone --depth 1 --no-tags`, and the label read the release.
+
+A checkout that cannot prove it sits at its tag is now labelled
+`<version>+dev.<short sha>` like any other checkout off its tag. The cost is
+the other direction: a shallow clone of exactly the tagged commit without tags
+starts its own series instead of joining the release's, which keeps the
+release series pure.
+
+*Closing test:* test_a_shallow_clone_without_the_tag_reports_a_dev_version in
+tests/test_a_checkout_ahead_of_its_tag_says_so.py.
+
+*Mutation:* the test was committed first (6bc03e4) and failed before the fix;
+restoring the shallow-clone early return fails it.
+
+### D251 — Closed: one failed git read pinned the release label for the life of the process (Medium)
+
+Found on 2026-12-05 by the same audit. `running_version()` was cached with
+`functools.cache`, and a failed or timed-out git call answered the plain
+release, so one bad read at an MCP server's start labelled every later scan
+as the release until the process exited. The audit showed it: a checkout that
+reads `5.2.0+dev.f3cb3f1` stayed `5.2.0` after one forced failure, even once
+git worked again.
+
+`VersionCache` keeps only an answer git actually gave. A failed read still
+answers the plain release, never raises, and is asked again on the next call.
+
+*Closing test:* test_a_failed_git_read_is_not_kept_for_the_life_of_the_process
+in tests/test_a_checkout_ahead_of_its_tag_says_so.py.
+
+*Mutation:* the test was committed first (6bc03e4) and failed before the fix;
+marking the failure path settled fails it.
+
+### D252 — Open: the scoring characterization's unpaired case cannot fail (Low)
+
+Found on 2026-12-05 by the same audit. In
+tests/test_scoring_characterization.py the `unpaired_hotspot` case is pinned to
+the same digest as `as_stored`: the sample rows never reach the unpaired cap,
+because the untested cap applies first, so dropping `unpaired_hotspot` from the
+rollup keeps the digest. Test quality only; scoring is unchanged.
+
+*Falsifier:* pending: a sample row that reaches the unpaired cap, whose digest
+moves when `unpaired_hotspot` is dropped.
+
+*Mutation:* pending with the falsifier.
+
+### D253 — Open: calibration rows measured off the tag are stamped with the release (Low)
+
+Found on 2026-12-05 by the same audit. `tools/calibration/measure.py` sets each
+row's `tool_version` from `VERSION`, and a characterization test pins that, so
+a row measured from a checkout ahead of the tag says the release produced it.
+Reuse keys on `pinned_commit` and `scanner_fingerprint`, not on this field, so
+no reading changes; only the label is wrong.
+
+*Falsifier:* pending: a row measured from a checkout off its tag carries the
+`+dev` label.
+
+*Mutation:* pending with the falsifier.
+
+### D254 — Closed: an unclosed regex in a JavaScript test stalled the audit (High)
+
+Found on 2026-12-05 by the hostile audit of the JavaScript and TypeScript
+computed-expectation reader, before it merged. A regex literal that never
+closed consumed only its slash, so the next `/` started another scan of the rest
+of the line: time grew with the square of the line's length, about a minute for
+a 64 KB line of `/[`, and the report waited on it. The unclosed regex now runs
+to the end of its line as one literal, so lexing is linear and only that line is
+hidden.
+
+*Closing tests:* test_a_long_unclosed_regex_class_reads_in_linear_time and
+test_a_regex_that_never_closes_hides_only_the_rest_of_its_line in
+tests/test_expected_values_are_stated_in_javascript.py.
+
+*Mutation:* the tests were committed first (028a0f5) and failed before the fix
+(`/[` x 20000 took about 25 seconds and dropped the next line's assertion).
+
+### D255 — Closed: the JavaScript reader reported stated values and slowed on large files (Medium)
+
+Found on 2026-12-05 by the same audit, before merge. A name re-bound in an
+inner block, a name read only inside a template substitution, and a `{` inside a
+string within `${...}` each made a stated expectation look computed or hid a
+real one; collecting each function's assertions rescanned the whole file per
+function, quadratic in the number of tests. A name bound more than once now has
+no known value, template substitutions count as reads, substitutions end past
+the strings and templates inside them, and each function's assertions are found
+by bisection. Compound assignment counts as a write and a numeric key as a
+number, as in the Python rule. Concise arrow bodies, generic functions and
+assertions holding JSX stay unread, and the reader's documentation names them.
+
+*Closing tests:* test_a_stated_expected_value_in_a_javascript_test_is_not_reported
+(the shadowing, template-read and substitution cases),
+test_an_expected_value_computed_in_a_javascript_test_is_reported (the
+compound-assignment and numeric-key cases),
+test_many_functions_in_one_file_read_in_near_linear_time and
+test_templates_nested_past_the_recursion_limit_are_skipped_not_fatal in
+tests/test_expected_values_are_stated_in_javascript.py.
+
+*Mutation:* each case was committed failing before its fix (665fde4, c508e3f,
+96352d4, 989e75e, 4ad2663); 8000 functions took 4.2 seconds against the
+then 2-second bound before bisection; the test now bounds growth (four times
+the input under eight times the time), and the quadratic code fails it at 14.4.
+
+### D256 — Open: the same repository can score 0.1 apart on Python 3.11 and 3.12 (Low)
+
+Found on 2026-12-05 by CI on the 5.3.0 pull request, which runs Python 3.12
+while the local gate runs 3.11. Python 3.12's built-in `sum()` adds floats with
+compensated summation; the scorer totals weighted pressures with `sum()`, and
+one calibration corpus row whose total sits on a rounding boundary rolls up to
+3.3 on 3.11 and 3.4 on 3.12. It predates 5.3.0; the new characterization
+digests were the first check to see it, and they now pin one digest per
+summation rule (`tests/_characterization.py`). The fix is exact summation
+(`math.fsum`) in the scorer, which moves the 3.11 score of that row and needs
+its own release.
+
+*Falsifier:* pending: one corpus row derives the same overall on 3.11 and
+3.12.
 
 *Mutation:* pending with the falsifier.
 
 ## Disposition
 
-**D249 is open (Low)**, filed on 2026-12-05: a checkout ahead of its tag reports the released version, so two scores labelled 5.1.3 came from different code. Its fix follows 5.2.0, test first.
+**D252, D253 and D256 are open (Low).** D252 and D253 are test and labelling gaps from the 2026-12-05 audit of the D249 batch and change no score; D256 moves one calibration row by 0.1 between Python 3.11 and 3.12. Low entries do not block a release.
+
+D254 and D255 closed on 2026-12-05, before the JavaScript reader merged: an unclosed regex stalled the audit for minutes, and re-bound names, template reads and braces in substitution strings made stated expectations look computed.
+
+D250 and D251 closed on 2026-12-05, from the audit of the D249 batch: a shallow clone ahead of its tag was labelled as the release, and one failed git read pinned the release label for the life of the process. The same audit found the guard on the experiments exclusion checked two files; it now enumerates every tool, a test change with no defect behind it.
+
+D249 closed on 2026-12-05: a checkout ahead of its tag reported the released version, so two scores labelled 5.1.3 came from different code; a checkout off its `v<version>` tag now reports `<version>+dev.<short sha>` on every surface and in scan history, and starts its own history series.
 
 D244 through D248 closed on 2026-12-05, from the audit of PR #330: the push test selector missed committed changes, conftest fixtures and tests that list a folder, so a push could skip tests its change reached; the account-switch check missed sync split across files and relative store imports, and read "author" as a credential; and the prompt dropped a focus list when only a row past its cap failed.
 

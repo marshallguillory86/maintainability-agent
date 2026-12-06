@@ -8,7 +8,7 @@
 [![Self-audit](https://img.shields.io/github/actions/workflow/status/marshallguillory86/maintainability-agent/maintainability.yml?branch=main&label=self-audit)](https://github.com/marshallguillory86/maintainability-agent/actions/workflows/maintainability.yml)
 [![Downloads](https://img.shields.io/pypi/dm/maintainability-agent)](https://pypistats.org/packages/maintainability-agent)
 
-**See it:** [an example HTML report](https://maintainability-agent.techportfolio.monster/example-report.html), this repository audited by itself at 5.2.0 ·
+**See it:** [an example HTML report](https://maintainability-agent.techportfolio.monster/example-report.html), this repository audited by itself at 5.3.0 ·
 [the documentation, rendered](https://maintainability-agent.techportfolio.monster/html/)
 
 ![maintainability-agent — a deterministic audit whose output is a bounded work order for your AI coding agent: fix exactly these findings, refactor nothing else](https://raw.githubusercontent.com/marshallguillory86/maintainability-agent/main/docs/cover.png)
@@ -16,7 +16,13 @@
 **A deterministic, offline maintainability audit whose output is a _bounded
 work order_ for an AI coding agent** — a copy-paste prompt, per finding, that
 says *fix exactly these and refactor nothing else*. Chat-primary; CLI for CI.
-Version **5.2.0**.
+Version **5.3.0**.
+
+**Status: finished, not under active development.** 5.3.0 is the last
+planned feature release. The tool is complete for the job it claims; defects
+are still recorded in the [defect register](docs/defect-register-chat-surface.md),
+and the scheduled maintenance checks (analyzer drift, corpus age, supported
+Python versions) still run and open an issue when they need a person.
 
 > ## **Calibrated against 201 mature open-source repositories in fifteen languages.**
 >
@@ -352,11 +358,15 @@ signals on:
   (Class 5, default off — the one place the agent may execute the tree)
 - **test honesty**, after Ken Pugh's
   [AlignThree Spectables](https://alignthree.com): skipped, pending and
-  expected-failure tests, which never count as passing, and Python tests that
-  compute their own expected value instead of stating it. Where a repository
+  expected-failure tests, which never count as passing, and Python,
+  JavaScript and TypeScript tests that compute their own expected value
+  instead of stating it. Where a repository
   keeps `.spectable` specifications, three authoring checks from the
   Spectables grammar are reported too. All of it is reported only and moves
   no score (Decision 19)
+- **an account-switch test**, where client code signs users in, keeps data
+  on the device and uploads it: if no client test switches accounts and
+  checks that data, the report says so. Reported only (D239)
 - an ISO/IEC 25010-inspired 0–5 estimate per category, and a verified grade —
   or a disclosed withholding when the evidence is thin.
 
@@ -441,7 +451,15 @@ copy-paste prompt telling the agent to fix only the listed items, keep the
 patch small, preserve architecture and behavior, add tests where behavior
 changes, and report false positives instead of rewriting blindly. Chat and CLI
 render a bounded view — a summary plus the top items and a pointer to the
-report — so a payload cap can never truncate the prompt.
+report — so a payload cap can never truncate the prompt. A capped list
+says how many it left out, and SARIF, baselines, `--fail-on-new` and scan
+history always receive every finding, not only the ones displayed (D240).
+
+**Every surface names the code that ran.** An installed package reports its
+release, such as `5.3.0`. Run from a git checkout that is not exactly at the
+release tag, the tool reports `5.3.0+dev.<short sha>` on `--version`, in every
+MCP reply and in scan history, so a development build's scores never join the
+published release's history (D249).
 
 ## Scoring standard
 
@@ -514,7 +532,7 @@ instead of an invokable skill:
 This repo ships `action.yml`, usable as a composite action:
 
 ```yaml
-- uses: marshallguillory86/maintainability-agent@v5.2.0
+- uses: marshallguillory86/maintainability-agent@v5.3.0
   with:
     config: maintainability-agent.json
     changed-only: main...HEAD

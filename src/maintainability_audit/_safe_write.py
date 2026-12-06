@@ -224,40 +224,7 @@ def _stage_and_replace(target: Path, body: str) -> Path:
     )
     staging = Path(staging_name)
     try:
-        # mkstemp makes 0600; match the old mode. Through the *handle*,
-        # never `os.chmod(staging)`: a path-based chmod between mkstemp
-        # and the write is the time-of-check/time-of-use hole this whole
-        # module exists to close, so the portable-looking swap would buy
-        # Windows by weakening POSIX.
-        #
-        # **The mode is inherited, not asserted.** This hardcoded 0o644,
-        # which is fine for a new file and wrong for an existing one: a
-        # config someone had deliberately restricted to 0600 was widened
-        # to world-readable by the next write, silently, every time. The
-        # comment claimed to "match the old mode" while doing nothing of
-        # the sort. Found through SonarCloud's S2612 hotspot on the
-        # literal, which was pointing at a real defect rather than a
-        # style preference.
-        #
-        # `os.fchmod` is POSIX-only. Where it is absent the mode is left
-        # as mkstemp set it, which is *stricter* rather than looser, and
-        # POSIX mode bits are not what governs the file there anyway —
-        # the directory's inherited ACL is. D101.
-        mode = _mode_for(target)
-        if mode is not None and hasattr(os, "fchmod"):
-            os.fchmod(handle, mode)
-        written = 0
-        while written < len(encoded):
-            # A short write reported as success leaves a truncated
-            # config or a corrupt history and says nothing (D18).
-            sent = os.write(handle, encoded[written:])
-            if sent <= 0:
-                raise OSError(
-                    f"writing {target.name} stopped after {written} of "
-                    f"{len(encoded)} bytes; nothing was changed."
-                )
-            written += sent
-        os.fsync(handle)
+        _fill_staged(handle, target, encoded)
     except BaseException:
         os.close(handle)
         staging.unlink(missing_ok=True)
@@ -271,3 +238,41 @@ def _stage_and_replace(target: Path, body: str) -> Path:
         staging.unlink(missing_ok=True)
         raise
     return target
+
+
+def _fill_staged(handle: int, target: Path, encoded: bytes) -> None:
+    """Give the staged file `target`'s mode, write every byte, fsync it."""
+    # mkstemp makes 0600; match the old mode. Through the *handle*,
+    # never `os.chmod(staging)`: a path-based chmod between mkstemp
+    # and the write is the time-of-check/time-of-use hole this whole
+    # module exists to close, so the portable-looking swap would buy
+    # Windows by weakening POSIX.
+    #
+    # **The mode is inherited, not asserted.** This hardcoded 0o644,
+    # which is fine for a new file and wrong for an existing one: a
+    # config someone had deliberately restricted to 0600 was widened
+    # to world-readable by the next write, silently, every time. The
+    # comment claimed to "match the old mode" while doing nothing of
+    # the sort. Found through SonarCloud's S2612 hotspot on the
+    # literal, which was pointing at a real defect rather than a
+    # style preference.
+    #
+    # `os.fchmod` is POSIX-only. Where it is absent the mode is left
+    # as mkstemp set it, which is *stricter* rather than looser, and
+    # POSIX mode bits are not what governs the file there anyway —
+    # the directory's inherited ACL is. D101.
+    mode = _mode_for(target)
+    if mode is not None and hasattr(os, "fchmod"):
+        os.fchmod(handle, mode)
+    written = 0
+    while written < len(encoded):
+        # A short write reported as success leaves a truncated
+        # config or a corrupt history and says nothing (D18).
+        sent = os.write(handle, encoded[written:])
+        if sent <= 0:
+            raise OSError(
+                f"writing {target.name} stopped after {written} of "
+                f"{len(encoded)} bytes; nothing was changed."
+            )
+        written += sent
+    os.fsync(handle)

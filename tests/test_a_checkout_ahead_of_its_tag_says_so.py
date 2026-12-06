@@ -17,11 +17,11 @@ git falls back to the plain version without raising.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
 import pytest
-from packaging.version import Version
 
 RELEASE = "1.0.0"
 
@@ -81,8 +81,11 @@ def test_a_checkout_ahead_of_its_tag_reports_a_dev_version_naming_the_commit(
 
     assert reported == f"{RELEASE}+dev.{head[:7]}"
     # A valid PEP 440 local version, whose public part is the release.
-    assert Version(reported).public == RELEASE
-    assert Version(reported).local == f"dev.{head[:7]}"
+    # (PEP 440's local-segment grammar, checked here without importing
+    # `packaging`, which this project does not declare.)
+    public, _, local = reported.partition("+")
+    assert public == RELEASE
+    assert re.fullmatch(r"[a-z0-9]+(\.[a-z0-9]+)*", local), local
 
 
 def test_a_checkout_whose_release_is_not_tagged_yet_reports_a_dev_version(

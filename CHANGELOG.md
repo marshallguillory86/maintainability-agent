@@ -17,7 +17,9 @@ stands, read the [README](README.md); if you want what is coming, the
   `<version>+dev.<short sha>` on `--version`, every MCP reply, `server_info`
   and in scan history, so its scores no longer share a label, or a history
   series, with the published release. An installed package, or a checkout at
-  the tag, reports the plain version.
+  the tag, reports the plain version. A shallow clone that cannot see the tag
+  is labelled as a dev build too, and a failed git read is retried rather than
+  kept for the rest of the process (D250, D251).
 
 - **This repository's self-audit skips `tools/experiments`.** Experiments are
   one-off measurement scripts kept for the record, not shipped code, and their

@@ -256,6 +256,11 @@
 <li><a href="#d247-closed-the-account-switch-check-read-author-as-a-credential-store-low">D247 — Closed: the account-switch check read "author" as a credential store (Low)</a></li>
 <li><a href="#d248-closed-the-prompt-dropped-a-focus-list-when-only-a-row-past-its-cap-failed-medium">D248 — Closed: the prompt dropped a focus list when only a row past its cap failed (Medium)</a></li>
 <li><a href="#d249-closed-a-checkout-ahead-of-its-tag-reported-the-released-version-low">D249 — Closed: a checkout ahead of its tag reported the released version (Low)</a></li>
+<li><a href="#d250-closed-a-shallow-clone-ahead-of-its-tag-was-labelled-as-the-release-medium">D250 — Closed: a shallow clone ahead of its tag was labelled as the release (Medium)</a></li>
+<li><a href="#d251-closed-one-failed-git-read-pinned-the-release-label-for-the-life-of-the-process-medium">D251 — Closed: one failed git read pinned the release label for the life of the process (Medium)</a></li>
+<li><a href="#d252-open-the-scoring-characterizations-unpaired-case-cannot-fail-low">D252 — Open: the scoring characterization's unpaired case cannot fail (Low)</a></li>
+<li><a href="#d253-open-calibration-rows-measured-off-the-tag-are-stamped-with-the-release-low">D253 — Open: calibration rows measured off the tag are stamped with the release (Low)</a></li>
+<li><a href="#d254-closed-the-rest-of-tools-is-still-audited-guard-checked-two-files-low">D254 — Closed: the "rest of tools is still audited" guard checked two files (Low)</a></li>
 </ul>
 </li>
 <li><a href="#disposition">Disposition</a></li>
@@ -8074,7 +8079,8 @@ test_an_installed_package_inside_an_audited_repository_reports_the_plain_version
 test_another_projects_checkout_is_never_consulted,
 test_a_source_tree_with_no_git_reports_the_plain_version,
 test_git_missing_reports_the_plain_version,
-test_a_shallow_clone_without_the_tag_reports_the_plain_version,
+test_a_shallow_clone_without_the_tag_reports_a_dev_version (renamed by D250, which
+reversed its expectation),
 test_an_inherited_git_dir_does_not_redirect_the_question,
 test_nothing_raises_on_a_nonsense_release,
 test_the_cli_version_flag_reports_the_running_version,
@@ -8082,16 +8088,76 @@ test_the_gate_reply_reports_the_running_version,
 test_the_audit_result_reports_the_running_version,
 test_server_info_reports_the_running_version,
 test_scan_history_records_the_running_version,
-test_backfilled_history_records_the_running_version and
+test_backfilled_history_records_the_running_version in
+tests/test_a_checkout_ahead_of_its_tag_says_so.py, and
 test_a_dev_version_does_not_join_the_release_series in
-tests/test_a_checkout_ahead_of_its_tag_says_so.py.</p>
+tests/test_a_dev_version_starts_its_own_history_series.py.</p>
 <p><em>Mutation:</em> the tests were committed first and 19 of the 20 failed before the
 fix (the comparability test records the existing behaviour and passed).
 Skipping the at-the-tag comparison fails the three tests whose checkout sits at
 the tag (attached, detached, and under an inherited <code>GIT_DIR</code>); skipping
 the project-name check fails test_another_projects_checkout_is_never_consulted.</p>
+<h3 id="d250-closed-a-shallow-clone-ahead-of-its-tag-was-labelled-as-the-release-medium">D250 — Closed: a shallow clone ahead of its tag was labelled as the release (Medium)</h3>
+<p>Found on 2026-12-05 by the hostile audit of the batch carrying D249. A clone
+of one commit without tags, which is what <code>actions/checkout</code> gives by default,
+could not find <code>v&lt;version&gt;</code> and answered the plain release, so a checkout ahead
+of the tag wrote scans into the published package's history series: the exact
+mix D249 exists to prevent. The audit reproduced it: tag on commit A, commit B
+on top, <code>git clone --depth 1 --no-tags</code>, and the label read the release.</p>
+<p>A checkout that cannot prove it sits at its tag is now labelled
+<code>&lt;version&gt;+dev.&lt;short sha&gt;</code> like any other checkout off its tag. The cost is
+the other direction: a shallow clone of exactly the tagged commit without tags
+starts its own series instead of joining the release's, which keeps the
+release series pure.</p>
+<p><em>Closing test:</em> test_a_shallow_clone_without_the_tag_reports_a_dev_version in
+tests/test_a_checkout_ahead_of_its_tag_says_so.py.</p>
+<p><em>Mutation:</em> the test was committed first (6bc03e4) and failed before the fix;
+restoring the shallow-clone early return fails it.</p>
+<h3 id="d251-closed-one-failed-git-read-pinned-the-release-label-for-the-life-of-the-process-medium">D251 — Closed: one failed git read pinned the release label for the life of the process (Medium)</h3>
+<p>Found on 2026-12-05 by the same audit. <code>running_version()</code> was cached with
+<code>functools.cache</code>, and a failed or timed-out git call answered the plain
+release, so one bad read at an MCP server's start labelled every later scan
+as the release until the process exited. The audit showed it: a checkout that
+reads <code>5.2.0+dev.f3cb3f1</code> stayed <code>5.2.0</code> after one forced failure, even once
+git worked again.</p>
+<p><code>VersionCache</code> keeps only an answer git actually gave. A failed read still
+answers the plain release, never raises, and is asked again on the next call.</p>
+<p><em>Closing test:</em> test_a_failed_git_read_is_not_kept_for_the_life_of_the_process
+in tests/test_a_checkout_ahead_of_its_tag_says_so.py.</p>
+<p><em>Mutation:</em> the test was committed first (6bc03e4) and failed before the fix;
+marking the failure path settled fails it.</p>
+<h3 id="d252-open-the-scoring-characterizations-unpaired-case-cannot-fail-low">D252 — Open: the scoring characterization's unpaired case cannot fail (Low)</h3>
+<p>Found on 2026-12-05 by the same audit. In
+tests/test_scoring_characterization.py the <code>unpaired_hotspot</code> case is pinned to
+the same digest as <code>as_stored</code>: the sample rows never reach the unpaired cap,
+because the untested cap applies first, so dropping <code>unpaired_hotspot</code> from the
+rollup keeps the digest. Test quality only; scoring is unchanged.</p>
+<p><em>Falsifier:</em> pending: a sample row that reaches the unpaired cap, whose digest
+moves when <code>unpaired_hotspot</code> is dropped.</p>
+<p><em>Mutation:</em> pending with the falsifier.</p>
+<h3 id="d253-open-calibration-rows-measured-off-the-tag-are-stamped-with-the-release-low">D253 — Open: calibration rows measured off the tag are stamped with the release (Low)</h3>
+<p>Found on 2026-12-05 by the same audit. <code>tools/calibration/measure.py</code> sets each
+row's <code>tool_version</code> from <code>VERSION</code>, and a characterization test pins that, so
+a row measured from a checkout ahead of the tag says the release produced it.
+Reuse keys on <code>pinned_commit</code> and <code>scanner_fingerprint</code>, not on this field, so
+no reading changes; only the label is wrong.</p>
+<p><em>Falsifier:</em> pending: a row measured from a checkout off its tag carries the
+<code>+dev</code> label.</p>
+<p><em>Mutation:</em> pending with the falsifier.</p>
+<h3 id="d254-closed-the-rest-of-tools-is-still-audited-guard-checked-two-files-low">D254 — Closed: the "rest of tools is still audited" guard checked two files (Low)</h3>
+<p>Found on 2026-12-05 by the same audit. The guard that the <code>tools/experiments</code>
+exclusion does not grow named two paths, so excluding any other folder under
+<code>tools/</code> stayed green. It now enumerates every Python file under <code>tools/</code>
+outside <code>tools/experiments</code>.</p>
+<p><em>Closing test:</em> test_the_rest_of_tools_is_still_audited in
+tests/test_self_audit_still_grades_the_rest_of_tools.py.</p>
+<p><em>Mutation:</em> adding <code>tools/calibration/</code> to the exclude patterns excludes
+tools/calibration/measure.py and its siblings, which the enumerated test
+reports; the two-path version caught only measure.py by name.</p>
 <h2 id="disposition">Disposition</h2>
-<p><strong>Every entry is closed.</strong> D249 closed on 2026-12-05: a checkout ahead of its tag reported the released version, so two scores labelled 5.1.3 came from different code; a checkout off its <code>v&lt;version&gt;</code> tag now reports <code>&lt;version&gt;+dev.&lt;short sha&gt;</code> on every surface and in scan history, and starts its own history series.</p>
+<p><strong>D252 and D253 are open (Low).</strong> Both are test and labelling gaps from the 2026-12-05 audit of the D249 batch; neither changes a score, and Low entries do not block a release.</p>
+<p>D250, D251 and D254 closed on 2026-12-05, from the same audit: a shallow clone ahead of its tag was labelled as the release, one failed git read pinned the release label for the life of the process, and the guard on the experiments exclusion checked two files instead of every tool.</p>
+<p>D249 closed on 2026-12-05: a checkout ahead of its tag reported the released version, so two scores labelled 5.1.3 came from different code; a checkout off its <code>v&lt;version&gt;</code> tag now reports <code>&lt;version&gt;+dev.&lt;short sha&gt;</code> on every surface and in scan history, and starts its own history series.</p>
 <p>D244 through D248 closed on 2026-12-05, from the audit of PR #330: the push test selector missed committed changes, conftest fixtures and tests that list a folder, so a push could skip tests its change reached; the account-switch check missed sync split across files and relative store imports, and read "author" as a credential; and the prompt dropped a focus list when only a row past its cap failed.</p>
 <p>D241, D242 and D243 closed on 2026-12-04: an audit of a merged CI change found the security floor's main-only condition checked by substring and its install order unchecked, now pinned exactly with in-test mutations; and numbered items rendered as plain text in four documents, fixed at the source and guarded across every rendered page.</p>
 <p>D240 closed on 2026-12-04: capped report lists hid later findings from SARIF,

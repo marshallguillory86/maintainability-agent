@@ -565,7 +565,9 @@ stands, read the <a href="readme.html">README</a>; if you want what is coming, t
   <code>&lt;version&gt;+dev.&lt;short sha&gt;</code> on <code>--version</code>, every MCP reply, <code>server_info</code>
   and in scan history, so its scores no longer share a label, or a history
   series, with the published release. An installed package, or a checkout at
-  the tag, reports the plain version.</p>
+  the tag, reports the plain version. A shallow clone that cannot see the tag
+  is labelled as a dev build too, and a failed git read is retried rather than
+  kept for the rest of the process (D250, D251).</p>
 </li>
 <li>
 <p><strong>This repository's self-audit skips <code>tools/experiments</code>.</strong> Experiments are

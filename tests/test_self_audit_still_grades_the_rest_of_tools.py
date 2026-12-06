@@ -18,5 +18,13 @@ def _patterns() -> list[str]:
 
 
 def test_the_rest_of_tools_is_still_audited() -> None:
-    assert not is_excluded("tools/affected_tests.py", _patterns())
-    assert not is_excluded("tools/calibration/measure.py", _patterns())
+    """Every Python file under tools/, outside tools/experiments, is graded."""
+    sources = sorted(
+        p.relative_to(ROOT).as_posix()
+        for p in (ROOT / "tools").rglob("*.py")
+        if "experiments" not in p.relative_to(ROOT / "tools").parts[:1]
+        and "__pycache__" not in p.parts
+    )
+    assert "tools/affected_tests.py" in sources, "the population lost a known tool"
+    excluded = [rel for rel in sources if is_excluded(rel, _patterns())]
+    assert not excluded, f"tools the self-audit no longer grades: {excluded}"

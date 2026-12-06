@@ -206,3 +206,34 @@ def test_the_reader_reads_through_each_form_to_the_rule(tmp_path: Path, name: st
 @pytest.mark.parametrize("name", sorted(NOT_READ))
 def test_a_form_the_rule_calls_stated_or_the_reader_cannot_read_is_not_reported(tmp_path: Path, name: str) -> None:
     assert _computed(_report(tmp_path, {"src/add.test.ts": NOT_READ[name]})) == set()
+
+
+def _computed_lines(source: str) -> set[int]:
+    from maintainability_audit._test_honesty import _computed_in
+
+    return _computed_in(".ts", source)
+
+
+def _timed(source: str) -> tuple[set[int], float]:
+    import time
+
+    started = time.perf_counter()
+    lines = _computed_lines(source)
+    return lines, time.perf_counter() - started
+
+
+def test_a_regex_that_never_closes_hides_only_the_rest_of_its_line() -> None:
+    source = _test("  const re = /expect(add(a, b)).toBe(a + b)\n"
+                   "  expect(add(a, b)).toBe(a + b);\n")
+
+    assert _computed_lines(source) == {3}
+
+
+def test_a_long_unclosed_regex_class_reads_in_linear_time() -> None:
+    source = _test("  const re = " + "/[" * 20000 + " expect(add(a, b)).toBe(a + b)\n"
+                   "  expect(add(a, b)).toBe(a + b);\n")
+
+    lines, elapsed = _timed(source)
+
+    assert lines == {3}
+    assert elapsed < 2.0

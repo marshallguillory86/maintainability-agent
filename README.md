@@ -16,7 +16,7 @@
 **A deterministic, offline maintainability audit whose output is a _bounded
 work order_ for an AI coding agent** — a copy-paste prompt, per finding, that
 says *fix exactly these and refactor nothing else*. Chat-primary; CLI for CI.
-Version **5.3.0**.
+Version **5.3.1**.
 
 **Status: finished, not under active development.** 5.3.0 is the last
 planned feature release. The tool is complete for the job it claims; defects
@@ -532,7 +532,7 @@ instead of an invokable skill:
 This repo ships `action.yml`, usable as a composite action:
 
 ```yaml
-- uses: marshallguillory86/maintainability-agent@v5.3.0
+- uses: marshallguillory86/maintainability-agent@v5.3.1
   with:
     config: maintainability-agent.json
     changed-only: main...HEAD

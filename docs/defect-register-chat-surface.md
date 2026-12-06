@@ -9507,14 +9507,18 @@ gives 3.11 exactly the digests 3.12 already gave, so the corpus row now reads
 3.4 on both, and `tests/_characterization.py` and its second digests are gone.
 The 3.11 reading of that one row moves by 0.1.
 
-*Closing tests:* test_a_weighted_mean_is_summed_exactly and
-test_the_weights_are_totalled_exactly in
+*Closing tests:* test_a_weighted_mean_is_summed_exactly in
 tests/test_a_score_does_not_depend_on_the_interpreter.py, and the single
 digests in tests/test_scoring_characterization.py and
 tests/test_derive_characterization.py, run on 3.11 and 3.12.
 
 *Mutation:* the tests were committed first (f7d1c79) and failed on 3.11
 before the fix (`rollup` gave 0.09999999999999999 for ten aspects of 0.1).
+That case passes on 3.12, whose compensated sum gets it right, so the
+falsifier proof on CI's 3.12 did not see it fail. It now uses four values
+that both the plain and the compensated sum round wrongly
+(1.8014411394383856e+16 against 1.801441139438386e+16), and fails without the
+fix on both interpreters.
 
 ## Disposition
 

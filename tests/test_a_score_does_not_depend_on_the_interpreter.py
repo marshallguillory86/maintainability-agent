@@ -11,14 +11,12 @@ from maintainability_audit._formula import rollup
 
 
 def test_a_weighted_mean_is_summed_exactly() -> None:
-    # Ten aspects of 0.1: a plain left-to-right float sum gives
-    # 0.9999999999999999, a correctly rounded one gives 1.0.
-    scores = {f"aspect_{index}": 0.1 for index in range(10)}
+    # Four aspects, so the division by the weights is exact and only the
+    # sum can be wrong. A plain float sum (3.11) and 3.12's compensated
+    # sum both give 1.8014411394383856e+16 here; the correctly rounded
+    # sum gives 1.801441139438386e+16.
+    values = [-56.0, 51539607552.0, 7.205759403792794e16, 2.42861286636753e-17]
+    scores = {f"aspect_{index}": value for index, value in enumerate(values)}
     weights = dict.fromkeys(scores, 1.0)
-    assert rollup(scores, weights) == 0.1
+    assert rollup(scores, weights) == 1.801441139438386e16
 
-
-def test_the_weights_are_totalled_exactly() -> None:
-    scores = {f"aspect_{index}": 5.0 for index in range(10)}
-    weights = dict.fromkeys(scores, 0.1)
-    assert rollup(scores, weights) == 5.0

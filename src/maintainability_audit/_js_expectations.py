@@ -449,10 +449,17 @@ def _initializer(tokens: list[_Tok], pairs: dict[int, int], index: int) -> int |
         tok = tokens[index]
         if tok.value == "=" and tok.kind == "punct":
             return index + 1
-        if tok.value in (";", ",", ")", "}") or tok.value in _DECLARATIONS:
+        if tok.value in (";", ",", ")", "}") or tok.value in _DECLARATIONS or _new_statement(tokens, index):
             return None
         index = pairs.get(index, index) + 1 if tok.value in ("(", "[", "{") else index + 1
     return None
+
+
+def _new_statement(tokens: list[_Tok], index: int) -> bool:
+    """A name on a later line than a finished word or bracket: JavaScript inserts a semicolon between."""
+    tok, before = tokens[index], tokens[index - 1]
+    ended = before.kind in ("name", "num") or before.value in _CLOSERS
+    return tok.kind == "name" and tok.line > before.line and ended
 
 
 def _assignments(tokens: list[_Tok], pairs: dict[int, int]) -> list[tuple[int, str, ast.expr]]:

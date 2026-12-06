@@ -143,15 +143,18 @@ def _template_parts(text: str, pos: int) -> tuple[int, list[tuple[int, int]]]:
 
 
 def _substitution_end(text: str, index: int) -> int:
-    """Where the `}` closing a substitution sits, past the braces nested inside it."""
+    """Where the `}` closing a substitution sits, past the braces, strings and templates inside it."""
     depth = 0
     while index < len(text):
         char = text[index]
         if char == "}" and depth == 0:
             return index
         depth += {"{": 1, "}": -1}.get(char, 0)
-        index += 1
+        index = _QUOTED_END[char](text, index) if char in _QUOTED_END else index + 1
     return len(text)
+
+
+_QUOTED_END = {"'": _string_end, '"': _string_end, "`": _template_end}
 
 
 def _regex_end(text: str, pos: int) -> int:
@@ -592,11 +595,15 @@ def function_scopes(text: str) -> list[Scope]:
     over a Python function does, so an assertion is judged in each function
     that encloses it and the line is reported once.
     """
-    tokens = _Lexer(text).run()
+    try:
+        tokens = _Lexer(text).run()
+        substitution_reads = _substitution_reads(tokens)
+    except RecursionError:  # templates nested inside substitutions past Python's stack
+        return []
     pairs = _pairs(tokens)
     assignments = _assignments(tokens, pairs)
     equalities = _equalities(tokens, pairs)
-    reads = sorted(_read_positions(tokens) + _substitution_reads(tokens))
+    reads = sorted(_read_positions(tokens) + substitution_reads)
     bindings = _binding_positions(tokens)
     scopes: list[Scope] = []
     for start, end in _function_bodies(tokens, pairs):

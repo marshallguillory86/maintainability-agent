@@ -66,6 +66,15 @@ STATED = {
         "  const count = BUDGET / 24 + 500;\n"
         "  for (let i = 0; i < count; i++) { make(i); }\n"
         "  expect(expand().length).toBe(count);\n"),
+    # A name read in a substitution is read, as a Python f-string's is.
+    "input reused in a template substitution": _test(
+        "  const count = BUDGET / 24 + 500;\n"
+        "  const label = `n=${count}`;\n"
+        "  expect(expand().length).toBe(count);\n"),
+    "input reused in a nested substitution": _test(
+        "  const count = BUDGET / 24 + 500;\n"
+        "  const label = `a ${ `n=${count}` }`;\n"
+        "  expect(expand().length).toBe(count);\n"),
     # A name bound more than once may be a different binding in a block:
     # its value is unknown, and nothing is reported through it.
     "a block-scoped name shadows the stated one": _test(

@@ -27,6 +27,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -585,6 +586,17 @@ def _opens_function(tokens: list[_Tok], pairs: dict[int, int], index: int) -> bo
     return head is not None and head.kind == "name" and head.value not in _CONTROL
 
 
+class _Positioned:
+    """Items in token order, each led by its token position, sliced by a span in logarithmic time."""
+
+    def __init__(self, items: list[tuple]) -> None:
+        self.items, self.positions = items, [item[0] for item in items]
+
+    def within(self, start: int, end: int) -> list[tuple]:
+        """The items strictly inside `start` and `end`."""
+        return self.items[bisect_right(self.positions, start):bisect_left(self.positions, end)]
+
+
 Scope = tuple[list[tuple[ast.expr, ast.expr, int]], dict[str, ast.expr], Counter]
 
 
@@ -601,17 +613,17 @@ def function_scopes(text: str) -> list[Scope]:
     except RecursionError:  # templates nested inside substitutions past Python's stack
         return []
     pairs = _pairs(tokens)
-    assignments = _assignments(tokens, pairs)
-    equalities = _equalities(tokens, pairs)
-    reads = sorted(_read_positions(tokens) + substitution_reads)
-    bindings = _binding_positions(tokens)
+    assignments = _Positioned(_assignments(tokens, pairs))
+    equalities = _Positioned(_equalities(tokens, pairs))
+    reads = _Positioned(sorted(_read_positions(tokens) + substitution_reads))
+    bindings = _Positioned(_binding_positions(tokens))
     scopes: list[Scope] = []
     for start, end in _function_bodies(tokens, pairs):
-        bound = Counter(name for at, name in bindings if start < at < end)
-        assigned = {name: value for at, name, value in assignments if start < at < end}
+        bound = Counter(name for _, name in bindings.within(start, end))
+        assigned = {name: value for _, name, value in assignments.within(start, end)}
         scopes.append((
-            [(actual, expected, line) for at, actual, expected, line in equalities if start < at < end],
+            [(actual, expected, line) for _, actual, expected, line in equalities.within(start, end)],
             {name: _UNKNOWN if bound[name] > 1 else value for name, value in assigned.items()},
-            Counter(name for at, name in reads if start < at < end),
+            Counter(name for _, name in reads.within(start, end)),
         ))
     return scopes

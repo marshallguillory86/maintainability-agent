@@ -78,7 +78,7 @@ read from git, so a new document is picked up without editing a list.</p>
 merge runs only the deploy. If the version is new, it dispatches <code>release.yml</code>
 on <code>main</code>. That workflow decides whether to release, refuses a commit that is
 not on <code>main</code>, builds and runs the full suite against the wheel, waits for the
-owner to approve the <code>pypi</code> deployment, publishes, cuts the tag and creates
+<code>pypi</code> deployment to be approved, publishes, cuts the tag and creates
 the GitHub Release. There are no credentials to manage because
 authentication uses PyPI Trusted Publishing (OIDC), which mints a short-lived
 token scoped to <code>release.yml</code> in this repository. <code>tools/release_decision.py</code>
@@ -93,7 +93,8 @@ python3 tools/stamp_version.py   # 2. writes the four documents that state it
 #        &quot;See it&quot; caption to the new version
 # 3. add the CHANGELOG entry (## X.Y.Z)
 # 4. open the version-bump PR and merge it to main
-# 5. the owner approves the pypi deployment when the workflow asks
+# 5. the releasing session approves the pypi deployment through the API
+#    (gh api .../actions/runs/RUN/pending_deployments); no owner click
 </code></pre>
 <p>Step 2 is not optional and is not a formatting chore. The README's version
 line, the README's GitHub Action pin, the <code>docs/release-plan.md</code> row and the
@@ -113,9 +114,14 @@ installs that wheel and runs both the test suite and the tool's own
 <p>Merging the version-bump PR is the release. <code>cut-release.yml</code> dispatches
 <code>release.yml</code> on <code>main</code> only when the version is new. Its <code>decide</code> job uses
 <code>tools/release_decision.py</code>; after the build has run the full suite against the
-wheel, the owner approves <code>pypi</code>, and PyPI accepts the upload, <code>create-tag</code>
+wheel, the <code>pypi</code> deployment is approved, and PyPI accepts the upload, <code>create-tag</code>
 cuts the <code>vX.Y.Z</code> tag and <code>github-release</code> creates the GitHub Release from the
 CHANGELOG. There is nothing to tag by hand.</p>
+<p><strong>The <code>pypi</code> approval needs no click from the owner</strong> (decided 2026-12-06, the
+owner's words: "should not need my click"). The environment keeps its required
+reviewer, so nothing publishes unattended, and the session that merged the
+release approves the waiting deployment through the API under the owner's
+standing approval of the release.</p>
 <h3 id="recovery">Recovery</h3>
 <p>If a publish succeeded but a later release job failed, re-run <code>release.yml</code>
 from the Actions page, or dispatch <code>release.yml</code> on <code>main</code> again. If the

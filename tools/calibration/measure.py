@@ -42,13 +42,14 @@ from maintainability_audit._calibration import (  # noqa: E402
     DIMENSION_WEIGHTS,
 )
 from maintainability_audit._derive import derive_curve_constant, derive_references  # noqa: E402
+from maintainability_audit._effective_version import running_version  # noqa: E402
 from maintainability_audit._evidence_reader import normalize_report_evidence  # noqa: E402
 from maintainability_audit._pressures import (  # noqa: E402
     analyzer_pressures,
     analyzer_production_pressures,
     production_pressures,
 )
-from maintainability_audit.config import VERSION, load_config  # noqa: E402
+from maintainability_audit.config import load_config  # noqa: E402
 from maintainability_audit.report import build_report  # noqa: E402
 from maintainability_audit.scoring import dimension_pressures  # noqa: E402
 
@@ -156,7 +157,8 @@ def _built_in_row(repo: dict, summary: dict, evidence) -> dict:
         # stage 9 removed from the history corpus, in the other set of
         # numbers this project derives everything from.
         "pinned_commit": repo.get("commit"),
-        "tool_version": VERSION,
+        # The code that measured the row, `+dev.<sha>` off its tag (D253).
+        "tool_version": running_version(),
         "scanner_fingerprint": scanner_fingerprint(),
         "files": summary["files_scanned"],
         "declarations": summary["declarations_scanned"],

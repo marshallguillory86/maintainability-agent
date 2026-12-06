@@ -12,6 +12,27 @@ stands, read the [README](README.md); if you want what is coming, the
 
 ## Unreleased
 
+## 5.3.1 - 2026-12-06
+
+- **A score no longer depends on which Python runs the audit (D256).** Python
+  3.12 made the built-in `sum()` compensated for floats and 3.11's is not, so a
+  weighted mean on a rounding boundary rolled up differently: one calibration
+  corpus repository scored 3.3 on 3.11 and 3.4 on 3.12. The scorer now sums
+  exactly (`math.fsum`), which is correctly rounded on both, so every supported
+  interpreter gives the 3.12 reading. On Python 3.11 a score that sat on such a
+  boundary can move by 0.1.
+
+- **A calibration row measured off its release tag says so (D253).** The
+  calibration measurer stamped each row with the released version even when
+  the checkout had moved past the tag. It now records the same
+  `<version>+dev.<short sha>` label every other surface prints. Stored rows and
+  their readings are unchanged.
+
+- **The unpaired-hotspot characterization can fail (D252).** Its sample rows
+  never reached the testability cap it pins, so deleting the cap kept the
+  test green. It now runs on a fully covered suite that does reach the cap, and
+  a test requires the hotspot to move the result. Test change only.
+
 ## 5.3.0 - 2026-12-05
 
 - **A checkout ahead of its release tag says so (D249).** Code run from a git

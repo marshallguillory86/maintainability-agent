@@ -9468,12 +9468,30 @@ test_templates_nested_past_the_recursion_limit_are_skipped_not_fatal in
 tests/test_expected_values_are_stated_in_javascript.py.
 
 *Mutation:* each case was committed failing before its fix (665fde4, c508e3f,
-96352d4, 989e75e, 4ad2663); 8000 functions took 4.2 seconds against a 2-second
-bound before bisection.
+96352d4, 989e75e, 4ad2663); 8000 functions took 4.2 seconds against the
+then 2-second bound before bisection; the test now bounds growth (four times
+the input under eight times the time), and the quadratic code fails it at 14.4.
+
+### D256 — Open: the same repository can score 0.1 apart on Python 3.11 and 3.12 (Low)
+
+Found on 2026-12-05 by CI on the 5.3.0 pull request, which runs Python 3.12
+while the local gate runs 3.11. Python 3.12's built-in `sum()` adds floats with
+compensated summation; the scorer totals weighted pressures with `sum()`, and
+one calibration corpus row whose total sits on a rounding boundary rolls up to
+3.3 on 3.11 and 3.4 on 3.12. It predates 5.3.0; the new characterization
+digests were the first check to see it, and they now pin one digest per
+summation rule (`tests/_characterization.py`). The fix is exact summation
+(`math.fsum`) in the scorer, which moves the 3.11 score of that row and needs
+its own release.
+
+*Falsifier:* pending: one corpus row derives the same overall on 3.11 and
+3.12.
+
+*Mutation:* pending with the falsifier.
 
 ## Disposition
 
-**D252 and D253 are open (Low).** Both are test and labelling gaps from the 2026-12-05 audit of the D249 batch; neither changes a score, and Low entries do not block a release.
+**D252, D253 and D256 are open (Low).** D252 and D253 are test and labelling gaps from the 2026-12-05 audit of the D249 batch and change no score; D256 moves one calibration row by 0.1 between Python 3.11 and 3.12. Low entries do not block a release.
 
 D254 and D255 closed on 2026-12-05, before the JavaScript reader merged: an unclosed regex stalled the audit for minutes, and re-bound names, template reads and braces in substitution strings made stated expectations look computed.
 

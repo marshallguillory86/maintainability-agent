@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 
 import pytest
+from _characterization import pinned
 
 from maintainability_audit._calibration import CALIBRATION_C, DIMENSION_REFERENCES
 from maintainability_audit._derive import ANALYZER_COLUMN, _corpus_overall
@@ -52,6 +53,14 @@ VARIANTS = {
     "zero_declaration_reference": (_zero_declaration_reference, "8e94742a65074c56"),
 }
 
+# D256: Python 3.12's compensated sum() moves one corpus row across a
+# rounding boundary (3.3 on 3.11, 3.4 on 3.12), so these variants have a
+# second pinned digest.
+ON_PYTHON_312 = {
+    "without_analyzer_reading": "2062ceb98609aeeb",
+    "zero_declaration_reference": "e748eaf688a39c73",
+}
+
 
 def _digest(variant) -> str:  # noqa: ANN001
     values = []
@@ -70,4 +79,4 @@ def test_the_corpus_has_rows_with_and_without_each_branch() -> None:
 @pytest.mark.parametrize("name", sorted(VARIANTS))
 def test_corpus_overall_is_pinned(name: str) -> None:
     variant, expected = VARIANTS[name]
-    assert _digest(variant) == expected
+    assert _digest(variant) == pinned(expected, ON_PYTHON_312.get(name))

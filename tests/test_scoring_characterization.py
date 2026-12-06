@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from _characterization import pinned
 
 from maintainability_audit import scoring
 from maintainability_audit._derive import ANALYZER_COLUMN
@@ -63,6 +64,10 @@ VARIANTS = {
     "analyzer_external": (lambda row: (_report(row), _external(row)), "f154f8c5650c8087"),
 }
 
+# D256: Python 3.12's compensated sum() moves one corpus row across a
+# rounding boundary, so these variants have a second pinned digest.
+ON_PYTHON_312 = {"analyzer_external": "48a4838f0ee7361a"}
+
 
 def _digest(variant) -> str:  # noqa: ANN001
     documents = []
@@ -75,7 +80,7 @@ def _digest(variant) -> str:  # noqa: ANN001
 @pytest.mark.parametrize("name", sorted(VARIANTS))
 def test_score_evidence_is_pinned(name: str) -> None:
     variant, expected = VARIANTS[name]
-    assert _digest(variant) == expected
+    assert _digest(variant) == pinned(expected, ON_PYTHON_312.get(name))
 
 
 _REAL_VERIFICATION = scoring.verification

@@ -262,6 +262,7 @@
 <li><a href="#d253-open-calibration-rows-measured-off-the-tag-are-stamped-with-the-release-low">D253 — Open: calibration rows measured off the tag are stamped with the release (Low)</a></li>
 <li><a href="#d254-closed-an-unclosed-regex-in-a-javascript-test-stalled-the-audit-high">D254 — Closed: an unclosed regex in a JavaScript test stalled the audit (High)</a></li>
 <li><a href="#d255-closed-the-javascript-reader-reported-stated-values-and-slowed-on-large-files-medium">D255 — Closed: the JavaScript reader reported stated values and slowed on large files (Medium)</a></li>
+<li><a href="#d256-open-the-same-repository-can-score-01-apart-on-python-311-and-312-low">D256 — Open: the same repository can score 0.1 apart on Python 3.11 and 3.12 (Low)</a></li>
 </ul>
 </li>
 <li><a href="#disposition">Disposition</a></li>
@@ -8177,10 +8178,24 @@ test_many_functions_in_one_file_read_in_near_linear_time and
 test_templates_nested_past_the_recursion_limit_are_skipped_not_fatal in
 tests/test_expected_values_are_stated_in_javascript.py.</p>
 <p><em>Mutation:</em> each case was committed failing before its fix (665fde4, c508e3f,
-96352d4, 989e75e, 4ad2663); 8000 functions took 4.2 seconds against a 2-second
-bound before bisection.</p>
+96352d4, 989e75e, 4ad2663); 8000 functions took 4.2 seconds against the
+then 2-second bound before bisection; the test now bounds growth (four times
+the input under eight times the time), and the quadratic code fails it at 14.4.</p>
+<h3 id="d256-open-the-same-repository-can-score-01-apart-on-python-311-and-312-low">D256 — Open: the same repository can score 0.1 apart on Python 3.11 and 3.12 (Low)</h3>
+<p>Found on 2026-12-05 by CI on the 5.3.0 pull request, which runs Python 3.12
+while the local gate runs 3.11. Python 3.12's built-in <code>sum()</code> adds floats with
+compensated summation; the scorer totals weighted pressures with <code>sum()</code>, and
+one calibration corpus row whose total sits on a rounding boundary rolls up to
+3.3 on 3.11 and 3.4 on 3.12. It predates 5.3.0; the new characterization
+digests were the first check to see it, and they now pin one digest per
+summation rule (<code>tests/_characterization.py</code>). The fix is exact summation
+(<code>math.fsum</code>) in the scorer, which moves the 3.11 score of that row and needs
+its own release.</p>
+<p><em>Falsifier:</em> pending: one corpus row derives the same overall on 3.11 and
+3.12.</p>
+<p><em>Mutation:</em> pending with the falsifier.</p>
 <h2 id="disposition">Disposition</h2>
-<p><strong>D252 and D253 are open (Low).</strong> Both are test and labelling gaps from the 2026-12-05 audit of the D249 batch; neither changes a score, and Low entries do not block a release.</p>
+<p><strong>D252, D253 and D256 are open (Low).</strong> D252 and D253 are test and labelling gaps from the 2026-12-05 audit of the D249 batch and change no score; D256 moves one calibration row by 0.1 between Python 3.11 and 3.12. Low entries do not block a release.</p>
 <p>D254 and D255 closed on 2026-12-05, before the JavaScript reader merged: an unclosed regex stalled the audit for minutes, and re-bound names, template reads and braces in substitution strings made stated expectations look computed.</p>
 <p>D250 and D251 closed on 2026-12-05, from the audit of the D249 batch: a shallow clone ahead of its tag was labelled as the release, and one failed git read pinned the release label for the life of the process. The same audit found the guard on the experiments exclusion checked two files; it now enumerates every tool, a test change with no defect behind it.</p>
 <p>D249 closed on 2026-12-05: a checkout ahead of its tag reported the released version, so two scores labelled 5.1.3 came from different code; a checkout off its <code>v&lt;version&gt;</code> tag now reports <code>&lt;version&gt;+dev.&lt;short sha&gt;</code> on every surface and in scan history, and starts its own history series.</p>

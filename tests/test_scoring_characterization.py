@@ -91,7 +91,9 @@ def _without_hotspot(variant):  # noqa: ANN001, ANN202
 
 
 def test_the_unpaired_variant_reaches_the_cap() -> None:
-    """D252: the variant pins the cap only if some row is held by it.
+    """Covers existing behaviour: the scorer already capped; only the variant was weak (D252).
+
+    The variant pins the cap only if some row is held by it.
 
     Dropping the unpaired hotspot from the variant has to move its digest,
     or the cap could be deleted from the scorer and the pin would hold.

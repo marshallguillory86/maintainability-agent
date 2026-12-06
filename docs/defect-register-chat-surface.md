@@ -9403,7 +9403,7 @@ in tests/test_a_checkout_ahead_of_its_tag_says_so.py.
 *Mutation:* the test was committed first (6bc03e4) and failed before the fix;
 marking the failure path settled fails it.
 
-### D252 — Open: the scoring characterization's unpaired case cannot fail (Low)
+### D252 — Closed: the scoring characterization's unpaired case cannot fail (Low)
 
 Found on 2026-12-05 by the same audit. In
 tests/test_scoring_characterization.py the `unpaired_hotspot` case is pinned to
@@ -9411,12 +9411,22 @@ the same digest as `as_stored`: the sample rows never reach the unpaired cap,
 because the untested cap applies first, so dropping `unpaired_hotspot` from the
 rollup keeps the digest. Test quality only; scoring is unchanged.
 
-*Falsifier:* pending: a sample row that reaches the unpaired cap, whose digest
-moves when `unpaired_hotspot` is dropped.
+Closed on 2026-12-06. The cause was wider than the untested cap: no stored row
+scores testability above 3.8, so the 4.0 cap had nothing to hold. The variant
+now pairs the hotspot with a fully covered suite, which lifts rows past the
+cap, and a test requires that dropping the hotspot moves the digest.
 
-*Mutation:* pending with the falsifier.
+*Closing tests:* test_the_unpaired_variant_reaches_the_cap and
+test_score_evidence_is_pinned[unpaired_hotspot] in
+tests/test_scoring_characterization.py.
 
-### D253 — Open: calibration rows measured off the tag are stamped with the release (Low)
+*Mutation:* the guard was committed first (f7d1c79) and failed on the old
+variant (both digests 5b6e96228c350c5a). Raising the unpaired cap to 5.0 fails
+both closing tests.
+
+*Falsifier proof: not applicable — the scorer was already right and only its test was weak; the mutation above is the proof.*
+
+### D253 — Closed: calibration rows measured off the tag are stamped with the release (Low)
 
 Found on 2026-12-05 by the same audit. `tools/calibration/measure.py` sets each
 row's `tool_version` from `VERSION`, and a characterization test pins that, so
@@ -9424,10 +9434,17 @@ a row measured from a checkout ahead of the tag says the release produced it.
 Reuse keys on `pinned_commit` and `scanner_fingerprint`, not on this field, so
 no reading changes; only the label is wrong.
 
-*Falsifier:* pending: a row measured from a checkout off its tag carries the
-`+dev` label.
+Closed on 2026-12-06: `measure.py` stamps `running_version()`, the label every
+other surface prints (D249), so a row measured off the tag carries
+`+dev.<short sha>`. Stored rows are not rewritten.
 
-*Mutation:* pending with the falsifier.
+*Closing tests:* test_a_row_measured_off_the_tag_carries_the_dev_label in
+tests/test_a_calibration_row_names_the_code_that_measured_it.py, and
+test_built_in_row_has_every_key_in_order in
+tests/test_measure_characterization.py.
+
+*Mutation:* the tests were committed first (f7d1c79) and failed before the fix
+(the row said `5.3.0`).
 
 ### D254 — Closed: an unclosed regex in a JavaScript test stalled the audit (High)
 
@@ -9472,7 +9489,7 @@ tests/test_expected_values_are_stated_in_javascript.py.
 then 2-second bound before bisection; the test now bounds growth (four times
 the input under eight times the time), and the quadratic code fails it at 14.4.
 
-### D256 — Open: the same repository can score 0.1 apart on Python 3.11 and 3.12 (Low)
+### D256 — Closed: the same repository can score 0.1 apart on Python 3.11 and 3.12 (Low)
 
 Found on 2026-12-05 by CI on the 5.3.0 pull request, which runs Python 3.12
 while the local gate runs 3.11. Python 3.12's built-in `sum()` adds floats with
@@ -9484,14 +9501,24 @@ summation rule (`tests/_characterization.py`). The fix is exact summation
 (`math.fsum`) in the scorer, which moves the 3.11 score of that row and needs
 its own release.
 
-*Falsifier:* pending: one corpus row derives the same overall on 3.11 and
-3.12.
+Closed on 2026-12-06: `rollup` and `overall_from_displayed` sum with
+`math.fsum`, which is correctly rounded on every interpreter. Exact summation
+gives 3.11 exactly the digests 3.12 already gave, so the corpus row now reads
+3.4 on both, and `tests/_characterization.py` and its second digests are gone.
+The 3.11 reading of that one row moves by 0.1.
 
-*Mutation:* pending with the falsifier.
+*Closing tests:* test_a_weighted_mean_is_summed_exactly and
+test_the_weights_are_totalled_exactly in
+tests/test_a_score_does_not_depend_on_the_interpreter.py, and the single
+digests in tests/test_scoring_characterization.py and
+tests/test_derive_characterization.py, run on 3.11 and 3.12.
+
+*Mutation:* the tests were committed first (f7d1c79) and failed on 3.11
+before the fix (`rollup` gave 0.09999999999999999 for ten aspects of 0.1).
 
 ## Disposition
 
-**D252, D253 and D256 are open (Low).** D252 and D253 are test and labelling gaps from the 2026-12-05 audit of the D249 batch and change no score; D256 moves one calibration row by 0.1 between Python 3.11 and 3.12. Low entries do not block a release.
+**Every entry is closed.** On 2026-12-06 the operator reopened the stopped project for its open defects only ("fix the open defects"). D256 closed: the scorer sums with `math.fsum`, so one corpus row reads 3.4 on Python 3.11 and 3.12 alike, where 3.11 read 3.3. D253 closed: a calibration row measured off the tag carries the `+dev` label. D252 closed: the unpaired-hotspot characterization now reaches its cap, and a test holds it there.
 
 D254 and D255 closed on 2026-12-05, before the JavaScript reader merged: an unclosed regex stalled the audit for minutes, and re-bound names, template reads and braces in substitution strings made stated expectations look computed.
 

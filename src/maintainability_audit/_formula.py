@@ -42,6 +42,8 @@ the identical rollup.
 
 from __future__ import annotations
 
+from math import fsum
+
 # What an unmeasured aspect contributes to the numeric rollup: the
 # corpus anchor, i.e. "assume typical of real code until measured".
 UNKNOWN_ASPECT_SCORE = 4.0
@@ -270,9 +272,12 @@ def rollup(
         value = scores.get(name)
         return unknown_price if value is None else value
 
-    return sum(
+    # Summed exactly (D256): Python 3.12's sum() compensates and 3.11's
+    # does not, so a mean on a rounding boundary scored 3.3 on one and 3.4
+    # on the other. fsum is correctly rounded on both.
+    return fsum(
         priced(name) * weight for name, weight in applicable.items()
-    ) / sum(applicable.values())
+    ) / fsum(applicable.values())
 
 
 def clamp_score(value: float) -> float:
@@ -356,9 +361,9 @@ def overall_from_displayed(displayed_categories: dict[str, float]) -> float:
     from the reported numbers and a reader can check the arithmetic on
     the report itself.
     """
-    total = sum(CATEGORY_WEIGHTS[name] for name in displayed_categories)
+    total = fsum(CATEGORY_WEIGHTS[name] for name in displayed_categories)
     return clamp_score(
-        sum(value * CATEGORY_WEIGHTS[name] for name, value in displayed_categories.items()) / total
+        fsum(value * CATEGORY_WEIGHTS[name] for name, value in displayed_categories.items()) / total
     )
 
 

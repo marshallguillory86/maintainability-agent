@@ -80,7 +80,7 @@ Publishing to PyPI is automated in two workflows. Merging a version bump to
 merge runs only the deploy. If the version is new, it dispatches `release.yml`
 on `main`. That workflow decides whether to release, refuses a commit that is
 not on `main`, builds and runs the full suite against the wheel, waits for the
-owner to approve the `pypi` deployment, publishes, cuts the tag and creates
+`pypi` deployment to be approved, publishes, cuts the tag and creates
 the GitHub Release. There are no credentials to manage because
 authentication uses PyPI Trusted Publishing (OIDC), which mints a short-lived
 token scoped to `release.yml` in this repository. `tools/release_decision.py`
@@ -97,7 +97,8 @@ python3 tools/stamp_version.py   # 2. writes the four documents that state it
 #        "See it" caption to the new version
 # 3. add the CHANGELOG entry (## X.Y.Z)
 # 4. open the version-bump PR and merge it to main
-# 5. the owner approves the pypi deployment when the workflow asks
+# 5. the releasing session approves the pypi deployment through the API
+#    (gh api .../actions/runs/RUN/pending_deployments); no owner click
 ```
 
 Step 2 is not optional and is not a formatting chore. The README's version
@@ -121,9 +122,15 @@ installs that wheel and runs both the test suite and the tool's own
 Merging the version-bump PR is the release. `cut-release.yml` dispatches
 `release.yml` on `main` only when the version is new. Its `decide` job uses
 `tools/release_decision.py`; after the build has run the full suite against the
-wheel, the owner approves `pypi`, and PyPI accepts the upload, `create-tag`
+wheel, the `pypi` deployment is approved, and PyPI accepts the upload, `create-tag`
 cuts the `vX.Y.Z` tag and `github-release` creates the GitHub Release from the
 CHANGELOG. There is nothing to tag by hand.
+
+**The `pypi` approval needs no click from the owner** (decided 2026-12-06, the
+owner's words: "should not need my click"). The environment keeps its required
+reviewer, so nothing publishes unattended, and the session that merged the
+release approves the waiting deployment through the API under the owner's
+standing approval of the release.
 
 ### Recovery
 

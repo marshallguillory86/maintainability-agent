@@ -352,8 +352,9 @@ signals on:
   (Class 5, default off — the one place the agent may execute the tree)
 - **test honesty**, after Ken Pugh's
   [AlignThree Spectables](https://alignthree.com): skipped, pending and
-  expected-failure tests, which never count as passing, and Python tests that
-  compute their own expected value instead of stating it. Where a repository
+  expected-failure tests, which never count as passing, and Python,
+  JavaScript and TypeScript tests that compute their own expected value
+  instead of stating it. Where a repository
   keeps `.spectable` specifications, three authoring checks from the
   Spectables grammar are reported too. All of it is reported only and moves
   no score (Decision 19)

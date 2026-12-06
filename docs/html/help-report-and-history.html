@@ -72,12 +72,20 @@ and none becomes a work-order item by itself:</p>
   (<code>@pytest.mark.skip</code>, <code>xfail</code>, <code>unittest.skip</code>, <code>it.skip</code>, <code>xit</code>,
   <code>test.todo</code> and the like). A suite reports these as something other than a
   failure, so a skip reads as a pass to anyone who only sees the result.</li>
-<li><strong>Tests that compute their expected value.</strong> In Python test files, a
-  comparison whose one side calls the code under test and whose other side
-  does arithmetic on variables, such as <code>assert add(a, b) == a + b</code>. The test
+<li><strong>Tests that compute their expected value.</strong> In Python, JavaScript and
+  TypeScript test files, a comparison whose one side calls the code under
+  test and whose other side does arithmetic on variables, such as
+  <code>assert add(a, b) == a + b</code> or <code>expect(add(a, b)).toBe(a + b)</code>. The test
   re-does the work and passes whatever the code returns. Arithmetic on
-  literals (<code>2 * 60</code>), path joins, relations between two results and an input
-  size compared with an output are not reported.</li>
+  literals (<code>2 * 60</code>), text (a path join, a concatenation, a template
+  literal), a call on the expected side, relations between two results and an
+  input size compared with an output are not reported. In JavaScript and
+  TypeScript the forms read are Jest and Vitest <code>expect(a).toBe</code>, <code>toEqual</code>
+  and <code>toStrictEqual</code>, chai <code>expect(a).to.equal</code>, <code>to.deep.equal</code> and
+  <code>to.eql</code>, and <code>assert.equal</code>, <code>strictEqual</code>, <code>deepEqual</code> and
+  <code>deepStrictEqual</code>. Negated and asynchronous matchers (<code>.not</code>, <code>.resolves</code>),
+  other assertion libraries, and an assertion the reader cannot parse are not
+  read.</li>
 <li><strong>Spectables specifications.</strong> Where the repository keeps <code>.spectable</code>
   files, the report reads them and names three authoring mistakes from the
   Spectables grammar: a table row with the wrong number of cells, a repeated

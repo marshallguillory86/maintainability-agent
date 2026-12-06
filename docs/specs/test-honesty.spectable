@@ -18,7 +18,7 @@ Examples: SkipInput
 | tests/test_a.py   | note = '@pytest.mark.skip'    | no       |
 
 BusinessRule Computed expectations
-Description A Python test comparison whose expected value is arithmetic on variables, beside a call, is reported.
+Description A Python, JavaScript or TypeScript test comparison whose expected value is arithmetic on variables, beside a call, is reported. JavaScript and TypeScript are judged by the Python rule.
 Examples: ExpectationInput
 | Assertion                                | Reported | Why                                   |
 | assert add(a, b) == a + b                | yes      | the expectation re-does the work      |
@@ -26,6 +26,21 @@ Examples: ExpectationInput
 | assert minutes(2) == 2 * 60              | no       | arithmetic on literals is stated      |
 | assert locate(p) == p / name             | no       | a path join, not arithmetic           |
 | assert single == plain + 1               | no       | a relation between two results        |
+
+BusinessRule Computed expectations in JavaScript and TypeScript
+Description Jest, Vitest, chai and node assert equality forms in a JavaScript or TypeScript test file are read with the Python rule. Comments and strings are not read.
+Examples: ScriptExpectationInput
+| File               | Assertion                                 | Reported | Why                                   |
+| src/add.test.js    | expect(add(a, b)).toBe(a + b)             | yes      | the expectation re-does the work      |
+| src/add.spec.ts    | expect(total(items)).toEqual(price * qty) | yes      | the expectation re-does the work      |
+| src/add.test.js    | assert.strictEqual(add(a, b), a + b)      | yes      | node assert, same rule                |
+| src/add.test.js    | expect(add(a, b)).to.deep.equal(a + b)    | yes      | chai, same rule                       |
+| src/add.test.js    | expect(add(2, 3)).toBe(5)                 | no       | the value is stated                   |
+| src/add.test.js    | expect(greet()).toBe(`hello`)             | no       | a template literal is text            |
+| src/add.test.js    | expect(add(a, b)).toBe(sum(a, b))         | no       | a relation between two results        |
+| src/add.test.js    | expect(add(a, b)).not.toBe(a + b)         | no       | not an equality                       |
+| src/add.test.js    | // expect(add(a, b)).toBe(a + b)          | no       | a comment                             |
+| src/add.js         | expect(add(a, b)).toBe(a + b)             | no       | not a test file                       |
 
 BusinessRule Spectables authoring checks
 Description Where a repository keeps .spectable files, three mistakes from the published grammar are reported. Unknown types are not, because no list of built-in types is published.

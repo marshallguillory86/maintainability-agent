@@ -558,6 +558,19 @@ track record, not an apology. If you want the short version of where the product
 stands, read the <a href="readme.html">README</a>; if you want what is coming, the
 <a href="roadmap.html">roadmap</a>. Neither requires this file.</p>
 <h2 id="unreleased">Unreleased</h2>
+<ul>
+<li><strong>JavaScript and TypeScript tests that compute their expected value are
+  reported (Decision 19).</strong> <code>expect(add(a, b)).toBe(a + b)</code> re-does the work
+  and passes whatever the code returns; Python tests were read for this since
+  5.1.0, and JavaScript and TypeScript test files now are too, judged by the
+  same rule. The forms read are Jest and Vitest <code>toBe</code>, <code>toEqual</code> and
+  <code>toStrictEqual</code>, chai <code>to.equal</code>, <code>to.deep.equal</code> and <code>to.eql</code>, and
+  <code>assert.equal</code>, <code>strictEqual</code>, <code>deepEqual</code> and <code>deepStrictEqual</code>. Literals,
+  text, a call on the expected side and relations between two results are not
+  reported, nor are comments or strings that hold an assertion. Negated and
+  asynchronous matchers, other assertion libraries and assertions the reader
+  cannot parse are not read. Report-only: no score moves.</li>
+</ul>
 <h2 id="520-2026-12-05">5.2.0 - 2026-12-05</h2>
 <ul>
 <li>

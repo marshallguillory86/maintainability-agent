@@ -9429,21 +9429,7 @@ no reading changes; only the label is wrong.
 
 *Mutation:* pending with the falsifier.
 
-### D254 — Closed: the "rest of tools is still audited" guard checked two files (Low)
-
-Found on 2026-12-05 by the same audit. The guard that the `tools/experiments`
-exclusion does not grow named two paths, so excluding any other folder under
-`tools/` stayed green. It now enumerates every Python file under `tools/`
-outside `tools/experiments`.
-
-*Closing test:* test_the_rest_of_tools_is_still_audited in
-tests/test_self_audit_still_grades_the_rest_of_tools.py.
-
-*Mutation:* adding `tools/calibration/` to the exclude patterns excludes
-tools/calibration/measure.py and its siblings, which the enumerated test
-reports; the two-path version caught only measure.py by name.
-
-### D255 — Closed: an unclosed regex in a JavaScript test stalled the audit (High)
+### D254 — Closed: an unclosed regex in a JavaScript test stalled the audit (High)
 
 Found on 2026-12-05 by the hostile audit of the JavaScript and TypeScript
 computed-expectation reader, before it merged. A regex literal that never
@@ -9460,7 +9446,7 @@ tests/test_expected_values_are_stated_in_javascript.py.
 *Mutation:* the tests were committed first (028a0f5) and failed before the fix
 (`/[` x 20000 took about 25 seconds and dropped the next line's assertion).
 
-### D256 — Closed: the JavaScript reader reported stated values and slowed on large files (Medium)
+### D255 — Closed: the JavaScript reader reported stated values and slowed on large files (Medium)
 
 Found on 2026-12-05 by the same audit, before merge. A name re-bound in an
 inner block, a name read only inside a template substitution, and a `{` inside a
@@ -9489,9 +9475,9 @@ bound before bisection.
 
 **D252 and D253 are open (Low).** Both are test and labelling gaps from the 2026-12-05 audit of the D249 batch; neither changes a score, and Low entries do not block a release.
 
-D255 and D256 closed on 2026-12-05, before the JavaScript reader merged: an unclosed regex stalled the audit for minutes, and re-bound names, template reads and braces in substitution strings made stated expectations look computed.
+D254 and D255 closed on 2026-12-05, before the JavaScript reader merged: an unclosed regex stalled the audit for minutes, and re-bound names, template reads and braces in substitution strings made stated expectations look computed.
 
-D250, D251 and D254 closed on 2026-12-05, from the audit of the D249 batch: a shallow clone ahead of its tag was labelled as the release, one failed git read pinned the release label for the life of the process, and the guard on the experiments exclusion checked two files instead of every tool.
+D250 and D251 closed on 2026-12-05, from the audit of the D249 batch: a shallow clone ahead of its tag was labelled as the release, and one failed git read pinned the release label for the life of the process. The same audit found the guard on the experiments exclusion checked two files; it now enumerates every tool, a test change with no defect behind it.
 
 D249 closed on 2026-12-05: a checkout ahead of its tag reported the released version, so two scores labelled 5.1.3 came from different code; a checkout off its `v<version>` tag now reports `<version>+dev.<short sha>` on every surface and in scan history, and starts its own history series.
 

@@ -141,19 +141,24 @@ def _template_end(text: str, pos: int) -> int:
 
 
 def _regex_end(text: str, pos: int) -> int:
-    """End of a regular-expression literal with its flags; a lone slash if it never closes."""
+    """End of a regular-expression literal with its flags.
+
+    One that never closes runs to the end of its line, read as one opaque
+    literal: rescanning from each later slash would cost the square of the
+    line, and what follows an unclosed slash is not code anyway.
+    """
     index, in_class = pos + 1, False
     while index < len(text) and text[index] != "\n":
         char = text[index]
         if char == "\\":
-            index += 2
+            index += 1 if text.startswith("\n", index + 1) else 2
             continue
         if char == "/" and not in_class:
             flags = _NAME.match(text, index + 1)
             return flags.end() if flags else index + 1
         in_class = (in_class or char == "[") and char != "]"
         index += 1
-    return pos + 1
+    return min(index, len(text))
 
 
 def _pairs(tokens: list[_Tok]) -> dict[int, int]:

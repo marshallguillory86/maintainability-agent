@@ -272,6 +272,15 @@ def test_a_long_unclosed_regex_class_reads_in_linear_time() -> None:
     assert elapsed < 2.0
 
 
+def test_many_functions_in_one_file_read_in_near_linear_time() -> None:
+    source = "it('t', () => { expect(f()).toBe(1); })\n" * 8000 + _test("  expect(add(a, b)).toBe(a + b);\n")
+
+    lines, elapsed = _timed(source)
+
+    assert lines == {8002}
+    assert elapsed < 2.0
+
+
 def test_templates_nested_past_the_recursion_limit_are_skipped_not_fatal() -> None:
     source = _test("  const s = " + "`${" * 5000 + "\n  expect(add(a, b)).toBe(a + b);\n")
 

@@ -11,6 +11,9 @@ languages, a better first run — not a different product. There is no second
 track. A stranger who clones this is looking at a tool, not at a process that
 will announce something else next month.
 
+**No sprint plan.** This project does not run sprints. A release is named here
+by its version, never by a sprint number. Decided 2026-12-05.
+
 **3.5.0 is that bet's first instalment**, from an audit of what a stranger
 actually sees: `-` pipes the prompt into an agent on every rendered output
 (D161), the chat reply opens with the work order rather than a metric table
@@ -58,6 +61,8 @@ Dependency-light native scanner; Markdown, JSON, SARIF and PR-comment output; bo
 **Sixteen declaration languages**, each shipped as its own minor release: Python and Java, JS/TS/JSX and HTML, then C (1.1.0), C++ (1.2.0), C# (1.3.0), free-form Fortran (1.4.0), fixed-form Fortran (1.6.0), Swift (2.4.0), COBOL (2.7.0), Go, Rust, PHP and Ruby (2.11.0), Kotlin (3.8.0), and Shell (3.9.0), over one shared walk in `_ranges_core` where a language is a module and a row. Fortran is the first with no braces, so the walk takes its bounding rule as an argument. Fortran also gained an analyzer adapter (fortitude, 1.5.0), its own complexity and cognitive readings rather than the C-family default (1.6.0), and toolchain practice detection (1.7.0). Per-language scope and misses are in [language support](language-support.md).
 
 **Test honesty, after Ken Pugh (5.1.0, [Decision 19](decisions.md#decision-19-test-honesty-and-spectables-specs-after-ken-pugh)).** Skipped tests, Python tests that compute their own expected value, and three authoring checks on `.spectable` specifications, all reported and none scored. Not yet: unknown-type checks on Spectables files, which wait on a published list of its built-in types, and computed expectations in languages other than Python.
+
+**5.2.0 (2026-12-05): complete findings and a narrower push gate.** Capped report lists no longer hide findings from SARIF, baselines or `--fail-on-new`, and every display says when it shows part of a list (D240, D248). Repositories that keep device data and sync it are asked for a client test that switches accounts (D239, report-only). Swift test targets are read as tests (D238). The pre-push gate runs only the tests a change reaches.
 
 ## ADR 001 is finished
 

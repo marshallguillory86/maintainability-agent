@@ -66,6 +66,24 @@ STATED = {
         "  const count = BUDGET / 24 + 500;\n"
         "  for (let i = 0; i < count; i++) { make(i); }\n"
         "  expect(expand().length).toBe(count);\n"),
+    # A name bound more than once may be a different binding in a block:
+    # its value is unknown, and nothing is reported through it.
+    "a block-scoped name shadows the stated one": _test(
+        "  const expected = 5;\n"
+        "  if (extra) { const expected = price * qty; }\n"
+        "  expect(add(2, 3)).toBe(expected);\n"),
+    "a loop body shadows the stated one": _test(
+        "  const expected = 5;\n"
+        "  for (const item of items) { const expected = item.price * item.qty; }\n"
+        "  expect(add(2, 3)).toBe(expected);\n"),
+    "a loop binding shadows the stated one": _test(
+        "  const expected = 5;\n"
+        "  for (let expected = price * qty; false; ) {}\n"
+        "  expect(add(2, 3)).toBe(expected);\n"),
+    "a shadowed result is not known to be a call": _test(
+        "  const result = 7;\n"
+        "  if (extra) { const result = total(items); }\n"
+        "  expect(result).toBe(price * qty);\n"),
     "negated matcher": _test("  expect(add(a, b)).not.toBe(a + b);\n"),
     "not an equality": _test("  expect(add(a, b)).toBeGreaterThan(a + b);\n"),
     "line comment": _test("  // expect(add(a, b)).toBe(a + b);\n  expect(add(2, 3)).toBe(5);\n"),

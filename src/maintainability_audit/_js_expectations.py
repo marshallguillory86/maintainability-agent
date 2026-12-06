@@ -123,19 +123,33 @@ def _string_end(text: str, pos: int) -> int:
 
 def _template_end(text: str, pos: int) -> int:
     """End of a template literal, past any `${...}` substitutions inside it."""
-    index, depth = pos + 1, 0
+    return _template_parts(text, pos)[0]
+
+
+def _template_parts(text: str, pos: int) -> tuple[int, list[tuple[int, int]]]:
+    """A template literal's end, and the span of the code in each `${...}` substitution."""
+    index, substitutions = pos + 1, []
     while index < len(text):
         char = text[index]
-        if char == "\\":
-            index += 2
-            continue
-        if char == "`" and depth == 0:
-            return index + 1
+        if char == "`":
+            return index + 1, substitutions
         if text.startswith("${", index):
-            depth, index = depth + 1, index + 2
+            end = _substitution_end(text, index + 2)
+            substitutions.append((index + 2, end))
+            index = end + 1
             continue
-        depth -= 1 if char == "}" and depth else 0
-        depth += 1 if char == "{" and depth else 0
+        index += 2 if char == "\\" else 1
+    return len(text), substitutions
+
+
+def _substitution_end(text: str, index: int) -> int:
+    """Where the `}` closing a substitution sits, past the braces nested inside it."""
+    depth = 0
+    while index < len(text):
+        char = text[index]
+        if char == "}" and depth == 0:
+            return index
+        depth += {"{": 1, "}": -1}.get(char, 0)
         index += 1
     return len(text)
 
@@ -530,6 +544,18 @@ def _read_positions(tokens: list[_Tok]) -> list[tuple[int, str]]:
     return reads
 
 
+def _substitution_reads(tokens: list[_Tok]) -> list[tuple[int, str]]:
+    """Each name read in a template's `${...}`, at the template's position, as an f-string's are."""
+    reads = []
+    for index, tok in enumerate(tokens):
+        if tok.kind != "tpl":
+            continue
+        for start, end in _template_parts(tok.value, 0)[1]:
+            inner = _Lexer(tok.value[start:end]).run()
+            reads.extend((index, name) for _, name in _read_positions(inner) + _substitution_reads(inner))
+    return reads
+
+
 def _is_read(before: str, after: str) -> bool:
     """A name between these two tokens is read, not a property, a target or an object key."""
     if before in _MEMBER_ACCESS or before in _DECLARATIONS or after == "=":
@@ -570,7 +596,7 @@ def function_scopes(text: str) -> list[Scope]:
     pairs = _pairs(tokens)
     assignments = _assignments(tokens, pairs)
     equalities = _equalities(tokens, pairs)
-    reads = _read_positions(tokens)
+    reads = sorted(_read_positions(tokens) + _substitution_reads(tokens))
     bindings = _binding_positions(tokens)
     scopes: list[Scope] = []
     for start, end in _function_bodies(tokens, pairs):

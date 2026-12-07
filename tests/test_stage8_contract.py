@@ -128,6 +128,43 @@ def test_the_public_contract_is_version_two(name: str, tmp_path: Path) -> None:
         assert removed not in score, f"{removed} survived the migration"
 
 
+def _reference_after_disclosures(anchor: dict, score: dict) -> dict:
+    """The frozen anchor's `reference`, plus the disclosures added since."""
+    # `reference` has gained three fields since a6b3c0f, every one a
+    # disclosure rather than a change of meaning. The multiple a report
+    # prints is unchanged; what is new is that it says what it is a
+    # multiple *of*, and now also what it is *not* a multiple of.
+    #
+    # `corpus_languages` and `corpus_note` came first: the corpus behind
+    # "1.0x = the median mature-OSS repo" was 40 repositories of Python,
+    # TypeScript and JavaScript while the scanner read seven languages.
+    # `unanchored_languages` followed for the same reason one release
+    # later — Swift and COBOL ship parsed and outside the corpus, and the
+    # note claimed "every language this scanner parses" for three
+    # releases after that stopped being true (audit, 2026-09-04).
+    # Stated as a delta on the frozen anchor, the way Class 5's aspect and
+    # rubric changes are.
+    return {
+        **anchor["reference"],
+        # Five more at 3.0.0, when the recalibration anchored Swift, Go,
+        # Rust, PHP and Ruby. Still a disclosure delta rather than a
+        # change of meaning: the multiple this fixture prints is
+        # unchanged, and what moved is the sentence saying what the
+        # multiple is drawn from. Kotlin and Shell joined at 4.0.0, the
+        # same kind of delta.
+        "corpus_languages": [
+            "Python", "TypeScript", "JavaScript", "Java", "C", "C++", "C#", "Fortran",
+            "Swift", "Go", "Rust", "PHP", "Ruby", "Kotlin", "Shell",
+        ],
+        "unanchored_languages": score["reference"]["unanchored_languages"],
+        "corpus_note": score["reference"]["corpus_note"],
+        # When the anchor was measured (3.9.0). A disclosure again: a
+        # calibration describes its moment's code, and the report now says
+        # which moment. The multiple is unchanged.
+        "corpus_measured": score["reference"]["corpus_measured"],
+    }
+
+
 @pytest.mark.parametrize("name", ANCHOR_NAMES)
 def test_renaming_moved_no_value(name: str, tmp_path: Path) -> None:
     """Every field compared against the captured a6b3c0f output.
@@ -153,39 +190,9 @@ def test_renaming_moved_no_value(name: str, tmp_path: Path) -> None:
     for unchanged in ("standard", "categories", "dimensions",
                       "worst_dimension", "evidence_status", "verified_grade"):
         assert score[unchanged] == anchor[unchanged], unchanged
-    # `reference` has gained three fields since a6b3c0f, every one a
-    # disclosure rather than a change of meaning. The multiple a report
-    # prints is unchanged; what is new is that it says what it is a
-    # multiple *of*, and now also what it is *not* a multiple of.
-    #
-    # `corpus_languages` and `corpus_note` came first: the corpus behind
-    # "1.0x = the median mature-OSS repo" was 40 repositories of Python,
-    # TypeScript and JavaScript while the scanner read seven languages.
-    # `unanchored_languages` followed for the same reason one release
-    # later — Swift and COBOL ship parsed and outside the corpus, and the
-    # note claimed "every language this scanner parses" for three
-    # releases after that stopped being true (audit, 2026-09-04).
-    # Stated as a delta on the frozen anchor, the way Class 5's aspect and
-    # rubric changes are.
-    assert score["reference"] == {
-        **anchor["reference"],
-        # Five more at 3.0.0, when the recalibration anchored Swift, Go,
-        # Rust, PHP and Ruby. Still a disclosure delta rather than a
-        # change of meaning: the multiple this fixture prints is
-        # unchanged, and what moved is the sentence saying what the
-        # multiple is drawn from. Kotlin and Shell joined at 4.0.0, the
-        # same kind of delta.
-        "corpus_languages": [
-            "Python", "TypeScript", "JavaScript", "Java", "C", "C++", "C#", "Fortran",
-            "Swift", "Go", "Rust", "PHP", "Ruby", "Kotlin", "Shell",
-        ],
-        "unanchored_languages": score["reference"]["unanchored_languages"],
-        "corpus_note": score["reference"]["corpus_note"],
-        # When the anchor was measured (3.9.0). A disclosure again: a
-        # calibration describes its moment's code, and the report now says
-        # which moment. The multiple is unchanged.
-        "corpus_measured": score["reference"]["corpus_measured"],
-    }, "reference gained only the corpus disclosure"
+    assert score["reference"] == _reference_after_disclosures(anchor, score), (
+        "reference gained only the corpus disclosure"
+    )
     assert "docs/standard.md" in score["reference"]["corpus_note"]
     # aspects gained exactly one field after a6b3c0f: test_effectiveness,
     # the Class 5 opt-in coverage aspect. None of these fixtures opts a

@@ -199,6 +199,26 @@ def test_a_standing_grant_does_not_follow_a_renamed_directory(
     assert launch in after, "the launch root must be unaffected"
 
 
+def _a_grant_through_a_symlinked_parent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> tuple[Path, Path, Path]:
+    """`link/work` granted by hand, with `link` pointing at `outer` for now."""
+    import os
+
+    from maintainability_audit import _grant_ledger
+
+    outer = tmp_path / "outer"
+    (outer / "work").mkdir(parents=True)
+    secrets = tmp_path / "secrets"
+    (secrets / "work").mkdir(parents=True)
+    link = tmp_path / "link"
+    os.symlink(outer, link)
+    monkeypatch.setattr(
+        _grant_ledger, "load_user_config",
+        lambda: {"allowed_roots": [str(link / "work")]})
+    return outer, secrets, link
+
+
 def test_a_non_canonical_grant_is_refused_and_said_so(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -219,21 +239,9 @@ def test_a_non_canonical_grant_is_refused_and_said_so(
     """
     import os
 
-    from maintainability_audit import _grant_ledger, _mcp_audit
+    from maintainability_audit import _mcp_audit
 
-    outer = tmp_path / "outer"
-    outer.mkdir()
-    (outer / "work").mkdir()
-    secrets = tmp_path / "secrets"
-    secrets.mkdir()
-    (secrets / "work").mkdir()
-    link = tmp_path / "link"
-    os.symlink(outer, link)
-
-    monkeypatch.setattr(
-        _grant_ledger, "load_user_config",
-        lambda: {"allowed_roots": [str(link / "work")]})
-
+    outer, secrets, link = _a_grant_through_a_symlinked_parent(tmp_path, monkeypatch)
     roots = _mcp_audit.allowed_roots(explicit=(str(tmp_path),))
     assert (outer / "work").resolve() not in roots, (
         "a non-canonical grant was honoured; its parent can be retargeted "

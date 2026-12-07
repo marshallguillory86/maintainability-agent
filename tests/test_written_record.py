@@ -212,6 +212,26 @@ def _owes_a_citation(ident: str, title: str, section: str) -> bool:
     return True
 
 
+def _test_names_by_module() -> dict[str, set[str]]:
+    """Module stem -> the test functions defined in it."""
+    # `async def` and class-nested (indented) definitions both count.
+    # Neither exists in this tree today, which is exactly why an audit
+    # had to point them out twice: a collector that only sees the shape
+    # currently written will silently stop seeing the day someone
+    # writes another one.
+    by_module = {
+        path.stem: set(re.findall(r"^\s*(?:async\s+)?def (test_\w+)",
+                                  _read(path), re.MULTILINE))
+        for path in (ROOT / "tests").glob("test_*.py")
+    }
+    assert by_module, (
+        "no test modules were read, so every citation below resolves "
+        "against an empty index and this check passes over nothing -- "
+        "which is the shape it exists to catch elsewhere"
+    )
+    return by_module
+
+
 def test_every_closing_citation_names_a_test_that_exists() -> None:
     """A citation nobody resolves is a claim about a falsifier, not one.
 
@@ -236,21 +256,7 @@ def test_every_closing_citation_names_a_test_that_exists() -> None:
     falsifier, which is the only thing a citation is for (D30).
     """
     entries = _read(REGISTER).split("## Disposition", maxsplit=1)[0]
-    # `async def` and class-nested (indented) definitions both count.
-    # Neither exists in this tree today, which is exactly why an audit
-    # had to point them out twice: a collector that only sees the shape
-    # currently written will silently stop seeing the day someone
-    # writes another one.
-    by_module = {
-        path.stem: set(re.findall(r"^\s*(?:async\s+)?def (test_\w+)",
-                                  _read(path), re.MULTILINE))
-        for path in (ROOT / "tests").glob("test_*.py")
-    }
-    assert by_module, (
-        "no test modules were read, so every citation below resolves "
-        "against an empty index and this check passes over nothing -- "
-        "which is the shape it exists to catch elsewhere"
-    )
+    by_module = _test_names_by_module()
     everywhere = set().union(*by_module.values())
 
     problems = []

@@ -182,6 +182,36 @@ def test_the_skill_calls_the_tool_before_inspecting_configuration() -> None:
     )
 
 
+def _chat_instruction_surfaces() -> tuple[str, dict[str, str]]:
+    """The MCP prompt's body, and every surface that tells a host what to do first."""
+    # Read as source, so the adjacent-string joins have to be closed up
+    # before a sentence is a sentence again.
+    prompt_body = re.sub(r'"\s*"', "", (
+        _read(ROOT / "src/maintainability_audit/mcp_server.py")
+        .split("def maintainability_agent_prompt", maxsplit=1)[1]
+        .split("\ndef ", maxsplit=1)[0]
+    ))
+    skill = _read(SKILL)
+    first_step = skill.split("## Core Workflow", maxsplit=1)[1].split("2.", maxsplit=1)[0]
+
+    # Four doors, not three. D47 enumerated the two MCP strings and the
+    # skill and called the class closed; `--init-agent-standards` writes
+    # a fourth into every AGENTS.md and CLAUDE.md, and it still opened
+    # with "start with a configuration check" — the exact archaeology
+    # D21 exists to stop, shipped into the file an agent reads first.
+    # Same shape as D47's own account of D21: a falsifier that read one
+    # file and called the class closed.
+    from maintainability_audit.config import load_config
+    from maintainability_audit.instructions import instruction_body
+
+    return prompt_body, {
+        "MCP server instructions": SERVER_INSTRUCTIONS,
+        "MCP prompt": prompt_body,
+        "skill": first_step,
+        "generated standards pack": instruction_body("generic", load_config(None)),
+    }
+
+
 def test_every_chat_instruction_surface_calls_the_tool_before_inspecting_config() -> None:
     """D47: D21's rule reached the skill and stopped there.
 
@@ -204,32 +234,7 @@ def test_every_chat_instruction_surface_calls_the_tool_before_inspecting_config(
     Applying it only forward, never back to D21, is how the rule came to
     live on the one surface a host may never read.
     """
-    # Read as source, so the adjacent-string joins have to be closed up
-    # before a sentence is a sentence again.
-    prompt_body = re.sub(r'"\s*"', "", (
-        _read(ROOT / "src/maintainability_audit/mcp_server.py")
-        .split("def maintainability_agent_prompt", maxsplit=1)[1]
-        .split("\ndef ", maxsplit=1)[0]
-    ))
-    skill = _read(SKILL)
-    first_step = skill.split("## Core Workflow", maxsplit=1)[1].split("2.", maxsplit=1)[0]
-
-    # Four doors, not three. D47 enumerated the two MCP strings and the
-    # skill and called the class closed; `--init-agent-standards` writes
-    # a fourth into every AGENTS.md and CLAUDE.md, and it still opened
-    # with "start with a configuration check" — the exact archaeology
-    # D21 exists to stop, shipped into the file an agent reads first.
-    # Same shape as D47's own account of D21: a falsifier that read one
-    # file and called the class closed.
-    from maintainability_audit.config import load_config
-    from maintainability_audit.instructions import instruction_body
-
-    surfaces = {
-        "MCP server instructions": SERVER_INSTRUCTIONS,
-        "MCP prompt": prompt_body,
-        "skill": first_step,
-        "generated standards pack": instruction_body("generic", load_config(None)),
-    }
+    prompt_body, surfaces = _chat_instruction_surfaces()
     for name, surface in surfaces.items():
         lowered = " ".join(surface.lower().split())
         assert "audit_repository" in lowered, (
@@ -298,6 +303,22 @@ def test_every_delivery_surface_offers_all_three_presentations() -> None:
     assert mirror == skill, "the shipped skill mirror drifted from the source skill"
 
 
+def _audit_an_unconfigured_repository(tmp_path: Path) -> dict:
+    """One audit call on a fresh git repository that has never been set up."""
+    import subprocess
+
+    from maintainability_audit.mcp_server import audit_repository
+
+    root = tmp_path / "unconfigured"
+    root.mkdir()
+    (root / "README.md").write_text("# fixture\n", encoding="utf-8")
+    (root / "app.py").write_text("def ok():\n    return 1\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    return audit_repository(
+        str(root), format="json", record_history=False, roots=(tmp_path.resolve(),),
+    )
+
+
 def test_the_handed_back_questions_are_instructed_and_carry_every_format(
     tmp_path: Path,
 ) -> None:
@@ -318,20 +339,9 @@ def test_the_handed_back_questions_are_instructed_and_carry_every_format(
     repository's actual payload must carry the question and all three
     options, and both instruction surfaces must tell a host to ask it.
     """
-    import subprocess
-
     from maintainability_audit._first_run import PRESENTATIONS
-    from maintainability_audit.mcp_server import audit_repository
 
-    root = tmp_path / "unconfigured"
-    root.mkdir()
-    (root / "README.md").write_text("# fixture\n", encoding="utf-8")
-    (root / "app.py").write_text("def ok():\n    return 1\n", encoding="utf-8")
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
-
-    result = audit_repository(
-        str(root), format="json", record_history=False, roots=(tmp_path.resolve(),),
-    )
+    result = _audit_an_unconfigured_repository(tmp_path)
 
     handed_back = result.get("setup_needed")
     assert handed_back, (

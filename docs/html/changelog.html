@@ -577,8 +577,10 @@ stands, read the <a href="readme.html">README</a>; if you want what is coming, t
   every main run because its launcher found another installation's helper on
   <code>PATH</code>; CI now links the isolated one. osv-scanner found no lockfile and ran
   over nothing; it now reads the pinned analyzer pool in
-  <code>constraints/analyzers.txt</code>. A <code>.scignore.yaml</code> entry that no longer matched
-  anything is removed.</p>
+  <code>constraints/analyzers.txt</code>. Checkov read no workflow, because the <code>.git/</code>
+  exclusion reached it as a pattern that also matches <code>.github/</code>; the exclusion
+  is gone, and the reviewed acknowledgement that looked unused matches its
+  finding again (D257).</p>
 </li>
 </ul>
 <h2 id="531-2026-12-06">5.3.1 - 2026-12-06</h2>

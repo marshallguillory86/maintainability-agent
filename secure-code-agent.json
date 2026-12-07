@@ -4,7 +4,7 @@
   "paths": {
     "include_extensions": [".py", ".js", ".jsx", ".ts", ".tsx", ".sh", ".yaml", ".yml", ".json", "Dockerfile"],
     "exclude_patterns": [
-      ".git/", "node_modules/", ".venv/", "venv/", "dist/", "build/",
+      "node_modules/", ".venv/", "venv/", "dist/", "build/",
       "**/__pycache__/", "**/*.min.js", "**/*.lock",
       "tests/fixtures/",
       "tools/validation/reports/",

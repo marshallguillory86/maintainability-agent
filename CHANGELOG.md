@@ -27,8 +27,10 @@ Maintenance only: no score, report field or command changed.
   every main run because its launcher found another installation's helper on
   `PATH`; CI now links the isolated one. osv-scanner found no lockfile and ran
   over nothing; it now reads the pinned analyzer pool in
-  `constraints/analyzers.txt`. A `.scignore.yaml` entry that no longer matched
-  anything is removed.
+  `constraints/analyzers.txt`. Checkov read no workflow, because the `.git/`
+  exclusion reached it as a pattern that also matches `.github/`; the exclusion
+  is gone, and the reviewed acknowledgement that looked unused matches its
+  finding again (D257).
 
 ## 5.3.1 - 2026-12-06
 

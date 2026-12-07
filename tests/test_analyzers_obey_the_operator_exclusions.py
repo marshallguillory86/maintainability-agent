@@ -85,6 +85,21 @@ def test_an_excluded_path_a_tool_reports_anyway_is_dropped(
     assert [f.path for f in kept.findings] == paths[1:]
 
 
+def test_an_excluded_symlink_is_dropped_wherever_it_points(tmp_path: Path) -> None:
+    """The path the tool reported is the one the operator's pattern is about."""
+    root = _tree(tmp_path / "repo")
+    outside = tmp_path / "elsewhere.py"
+    outside.write_text("x = 1\n", encoding="utf-8")
+    link = root / "vendor" / "linked.py"
+    link.parent.mkdir()
+    link.symlink_to(outside)
+    reported = Extraction(findings=(Finding("style", str(link), 1, "m", "ruff"),))
+
+    kept = ours_only_extraction(reported, root, adapter_for("ruff"), Exclusions(("vendor/",)), None)
+
+    assert kept.findings == ()
+
+
 def test_a_whole_tree_rate_and_a_path_outside_the_tree_are_kept(tmp_path: Path) -> None:
     """A rate names no file, and an unplaceable path is not evidence of exclusion.
 

@@ -86,6 +86,15 @@ def test_a_marker_after_a_string_is_still_a_suppression(line: str) -> None:
     assert markers_in(line) is not None
 
 
+@pytest.mark.parametrize("line", [
+    "const r = /'/; it.skip('pays', () => {});",
+    "const r = /['\"]/; it.skip('pays', () => {});",
+])
+def test_a_quote_in_a_regex_opens_no_string(line: str, tmp_path: Path) -> None:
+    """Covers existing behaviour: narrowing the rule must not open a way past it."""
+    assert _skips(tmp_path, "tests/x.test.js", line + "\n") == [1]
+
+
 def test_a_real_skip_still_weakens_a_diff() -> None:
     """Covers existing behaviour: narrowing the rule must not open a way past it."""
     found = oracle_weakening({"tests/test_x.py": [(1, '    pytest.skip("later")')]})

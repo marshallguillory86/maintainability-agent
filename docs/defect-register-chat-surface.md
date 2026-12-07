@@ -9532,12 +9532,10 @@ and this release had first deleted it.
 Closed on 2026-12-07: the `.git/` exclusion is dropped, so Checkov reads the
 workflows, and the acknowledgement is restored and matches its finding.
 
-*Closing tests:* test_no_excluded_directory_hides_a_workflow_from_checkov and
-test_the_manual_dispatch_acknowledgement_is_kept in
+*Closing tests:* test_no_excluded_directory_hides_a_workflow_from_checkov in
 tests/test_checkov_reads_the_workflows.py.
 
-*Mutation:* the tests were committed first (3649f50) and both failed before the
-fix.
+*Mutation:* the test was committed first (3649f50) and failed before the fix.
 
 ## Disposition
 

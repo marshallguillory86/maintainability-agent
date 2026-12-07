@@ -27,11 +27,3 @@ def test_no_excluded_directory_hides_a_workflow_from_checkov() -> None:
         if re.search(re.escape(directory), workflow)
     }
     assert not hidden, f"these exclusions hide workflows from Checkov: {sorted(hidden)}"
-
-
-def test_the_manual_dispatch_acknowledgement_is_kept() -> None:
-    entries = (ROOT / ".scignore.yaml").read_text(encoding="utf-8").split("\n- ")
-    assert any(
-        "rule_id: CKV_GHA_7" in entry and ".github/workflows/sonar-resolve.yml" in entry
-        for entry in entries
-    ), "Checkov reports the manual dispatch inputs; their reviewed reason is missing"

@@ -66,6 +66,8 @@ Dependency-light native scanner; Markdown, JSON, SARIF and PR-comment output; bo
 
 **5.3.1 (2026-12-06): defects only, on the operator's order.** A score no longer depends on the Python version: the scorer sums exactly, so one calibration corpus repository reads 3.4 on Python 3.11 as it already did on 3.12, where 3.11 read 3.3 (D256). Calibration rows measured off the release tag carry the `+dev` label (D253), and the unpaired-hotspot characterization now reaches the cap it pins (D252). Nothing else changed, and the project stays stopped.
 
+**5.3.2 (2026-12-06): the code-scanning backlog, on the operator's order.** Every open code-scanning warning on this repository is closed in the code: the long functions are split and three files are brought under the 600-line warning, with behaviour unchanged. The security floor now completes on `main`: semgrep runs instead of failing silently, osv-scanner reads the pinned analyzer pool instead of finding nothing, and an unused suppression is gone. Nothing user-facing changed.
+
 **5.2.0 (2026-12-05): complete findings and a narrower push gate.** Capped report lists no longer hide findings from SARIF, baselines or `--fail-on-new`, and every display says when it shows part of a list (D240, D248). Repositories that keep device data and sync it are asked for a client test that switches accounts (D239, report-only). Swift test targets are read as tests (D238). The pre-push gate runs only the tests a change reaches.
 
 ## ADR 001 is finished

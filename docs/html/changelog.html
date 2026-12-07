@@ -6,6 +6,7 @@
 <div class="layout"><aside><p class="label">On this page</p><div class="toc">
 <ul>
 <li><a href="#unreleased">Unreleased</a></li>
+<li><a href="#532-2026-12-06">5.3.2 - 2026-12-06</a></li>
 <li><a href="#531-2026-12-06">5.3.1 - 2026-12-06</a></li>
 <li><a href="#530-2026-12-05">5.3.0 - 2026-12-05</a></li>
 <li><a href="#520-2026-12-05">5.2.0 - 2026-12-05</a></li>
@@ -560,6 +561,26 @@ track record, not an apology. If you want the short version of where the product
 stands, read the <a href="readme.html">README</a>; if you want what is coming, the
 <a href="roadmap.html">roadmap</a>. Neither requires this file.</p>
 <h2 id="unreleased">Unreleased</h2>
+<h2 id="532-2026-12-06">5.3.2 - 2026-12-06</h2>
+<p>Maintenance only: no score, report field or command changed.</p>
+<ul>
+<li>
+<p><strong>This repository's own code-scanning warnings are cleared.</strong> Nineteen
+  functions over the 60-line warning are split, and <code>report.py</code>,
+  <code>_prompt_sections.py</code> and the README are brought under the 600-line
+  warning. The report document's assembly moved to <code>_report_document</code>, and the
+  prompt's corpus-pressure section to <code>_prompt_pressure</code>; both names are still
+  reachable from where they were.</p>
+</li>
+<li>
+<p><strong>The security floor completes on <code>main</code>.</strong> semgrep exited without SARIF on
+  every main run because its launcher found another installation's helper on
+  <code>PATH</code>; CI now links the isolated one. osv-scanner found no lockfile and ran
+  over nothing; it now reads the pinned analyzer pool in
+  <code>constraints/analyzers.txt</code>. A <code>.scignore.yaml</code> entry that no longer matched
+  anything is removed.</p>
+</li>
+</ul>
 <h2 id="531-2026-12-06">5.3.1 - 2026-12-06</h2>
 <ul>
 <li>

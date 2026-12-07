@@ -6,6 +6,7 @@
 <div class="layout"><aside><p class="label">On this page</p><div class="toc">
 <ul>
 <li><a href="#unreleased">Unreleased</a></li>
+<li><a href="#533-2026-12-07">5.3.3 - 2026-12-07</a></li>
 <li><a href="#532-2026-12-06">5.3.2 - 2026-12-06</a></li>
 <li><a href="#531-2026-12-06">5.3.1 - 2026-12-06</a></li>
 <li><a href="#530-2026-12-05">5.3.0 - 2026-12-05</a></li>
@@ -561,12 +562,32 @@ track record, not an apology. If you want the short version of where the product
 stands, read the <a href="readme.html">README</a>; if you want what is coming, the
 <a href="roadmap.html">roadmap</a>. Neither requires this file.</p>
 <h2 id="unreleased">Unreleased</h2>
+<h2 id="533-2026-12-07">5.3.3 - 2026-12-07</h2>
+<p>Defects only.</p>
 <ul>
-<li><strong>No workflow takes typed input (D258).</strong> The manual workflow that resolved
+<li>
+<p><strong>What you exclude is in no analyzer's findings (D259).</strong> Several external
+  analyzers ignored some <code>paths.exclude_patterns</code> spellings, such as <code>src/gen/</code>
+  or <code>*_pb2.py</code>, so excluded files were reported as yours; and a repository
+  stored under a folder with an excluded name, such as <code>build</code>, had no file
+  named to the tools that take a file list. Every analyzer's output is now
+  filtered by the built-in scan's own rule, lizard is told each pattern
+  separately, and interrogate is told where nested exclusions are. Where
+  excluded files had been measured, findings and measurements can change, and
+  a score with them.</p>
+</li>
+<li>
+<p><strong>Skip text inside a string is not a skipped test (D260).</strong> A test holding
+  <code>pytest.skip(...)</code> as data was reported as skipped and counted against a
+  conformance verdict. The same holds for suppression markers.</p>
+</li>
+<li>
+<p><strong>No workflow takes typed input (D258).</strong> The manual workflow that resolved
   SonarCloud findings passed typed text to a job holding a secret, which
   Checkov rates high (CKV_GHA_7). The workflow and its acknowledgement are
   removed; <code>tools/sonar_resolve.py</code> does the same job locally. Nothing in the
-  package changed.</li>
+  package changed.</p>
+</li>
 </ul>
 <h2 id="532-2026-12-06">5.3.2 - 2026-12-06</h2>
 <p>Maintenance only: no score, report field or command changed.</p>

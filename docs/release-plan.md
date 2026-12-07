@@ -8,7 +8,7 @@ The work between here and a 1.0 that matches the documented architecture. Ordere
 
 | Fact | Value |
 |---|---|
-| Last tagged version | v5.3.2 |
+| Last tagged version | v5.3.3 |
 | Production code | 39,028 lines across 152 modules |
 | Tests | 3,889 collected across 369 files |
 | ADR implementation status | [The decision register](decisions.md) is canonical. Acceptance does not mean full implementation; consult the register for each ADR's shipped behavior and remaining gaps. |

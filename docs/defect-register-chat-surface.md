@@ -9556,9 +9556,53 @@ tests/test_no_workflow_takes_typed_input.py.
 *Mutation:* the tests were committed first (d6c5bd8) and both failed before the
 fix.
 
+### D259 — Closed: excluded files were in the external analyzers' findings (Medium)
+
+Found on 2026-12-07 by a review of this repository's own analyzer output: all
+119 checkstyle findings were on files its configuration excludes. The tools
+that take a file list compared each pattern with single path components, so
+`src/gen/` and `*_pb2.py` matched nothing and a pattern matched the folders
+above the root; lizard received every pattern joined into one that matches
+nothing; interrogate, whose answer is one rate for the tree, was told only about
+root-level names; and nothing filtered what came back.
+
+Closed on 2026-12-07: `expand_files` and a filter on every tool's output use
+`metrics.is_excluded`, the built-in scan's rule. On this repository the score
+is unchanged (4.5, grade B). jscpd's whole-tree rate still relies on jscpd's own
+globs, where `*` stops at a separator.
+
+*Closing tests:* test_a_file_list_leaves_out_what_the_operator_excluded,
+test_a_repository_below_an_excluded_name_is_still_read,
+test_an_excluded_path_a_tool_reports_anyway_is_dropped,
+test_lizard_is_told_each_exclusion_separately and
+test_interrogate_is_told_where_a_nested_exclusion_is in
+tests/test_analyzers_obey_the_operator_exclusions.py.
+
+*Mutation:* the tests were committed first and failed before the fix.
+
+### D260 — Closed: skip text inside a string was reported as a skipped test (Low)
+
+Found on 2026-12-07 by the same review: 7 of this repository's 54 reported skips
+were test data. The check looked only at the character before the marker, and
+the test claiming to cover strings put its string in a file never read for
+skips. The same check feeds the conformance verdict and the pre-commit scan.
+
+Closed on 2026-12-07: a marker inside a string that closes on its line is text,
+and a Python test file is read by its tokens, so one inside a multi-line string
+is too. A multi-line JavaScript template is still read by line. The history
+FIFO test, which could not fail either, now asserts the refusal.
+
+*Closing tests:* test_only_the_real_skips_of_a_python_test_file_are_reported,
+test_only_the_real_skips_of_a_javascript_test_file_are_reported,
+test_a_quoted_skip_does_not_weaken_a_diff and
+test_a_quoted_marker_is_not_a_suppression in
+tests/test_a_quoted_marker_is_not_a_skip.py.
+
+*Mutation:* the tests were committed first and failed before the fix.
+
 ## Disposition
 
-**Every entry is closed.** D258 closed on 2026-12-07: the one workflow that took typed input, beside a secret, is removed. D257 closed on 2026-12-07: an exclusion for `.git/` also hid `.github/` from Checkov, so no workflow was scanned. On 2026-12-06 the operator reopened the stopped project for its open defects only ("fix the open defects"). D256 closed: the scorer sums with `math.fsum`, so one corpus row reads 3.4 on Python 3.11 and 3.12 alike, where 3.11 read 3.3. D253 closed: a calibration row measured off the tag carries the `+dev` label. D252 closed: the unpaired-hotspot characterization now reaches its cap, and a test holds it there.
+**Every entry is closed.** D259 and D260 closed on 2026-12-07: excluded files stay out of the external analyzers' findings, and skip text inside a string is not a skip. D258 closed on 2026-12-07: the one workflow that took typed input, beside a secret, is removed. D257 closed on 2026-12-07: an exclusion for `.git/` also hid `.github/` from Checkov, so no workflow was scanned. On 2026-12-06 the operator reopened the stopped project for its open defects only ("fix the open defects"). D256 closed: the scorer sums with `math.fsum`, so one corpus row reads 3.4 on Python 3.11 and 3.12 alike, where 3.11 read 3.3. D253 closed: a calibration row measured off the tag carries the `+dev` label. D252 closed: the unpaired-hotspot characterization now reaches its cap, and a test holds it there.
 
 D254 and D255 closed on 2026-12-05, before the JavaScript reader merged: an unclosed regex stalled the audit for minutes, and re-bound names, template reads and braces in substitution strings made stated expectations look computed.
 

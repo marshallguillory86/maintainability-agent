@@ -12,6 +12,24 @@ stands, read the [README](README.md); if you want what is coming, the
 
 ## Unreleased
 
+## 5.3.3 - 2026-12-07
+
+Defects only.
+
+- **What you exclude is in no analyzer's findings (D259).** Several external
+  analyzers ignored some `paths.exclude_patterns` spellings, such as `src/gen/`
+  or `*_pb2.py`, so excluded files were reported as yours; and a repository
+  stored under a folder with an excluded name, such as `build`, had no file
+  named to the tools that take a file list. Every analyzer's output is now
+  filtered by the built-in scan's own rule, lizard is told each pattern
+  separately, and interrogate is told where nested exclusions are. Where
+  excluded files had been measured, findings and measurements can change, and
+  a score with them.
+
+- **Skip text inside a string is not a skipped test (D260).** A test holding
+  `pytest.skip(...)` as data was reported as skipped and counted against a
+  conformance verdict. The same holds for suppression markers.
+
 - **No workflow takes typed input (D258).** The manual workflow that resolved
   SonarCloud findings passed typed text to a job holding a secret, which
   Checkov rates high (CKV_GHA_7). The workflow and its acknowledgement are

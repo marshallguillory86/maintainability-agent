@@ -152,23 +152,24 @@ def _names_as_paths(excludes: Sequence[str], root: Path) -> tuple[str, ...]:
 
 def _excluded_locations(excludes: Sequence[str], root: Path) -> Iterator[str]:
     """Each directory the patterns exclude, and each Python file outside those."""
-    from .metrics import is_excluded
-
-    patterns = list(excludes)
     for directory, subdirectories, names in os.walk(root, followlinks=False):
         base = Path(directory)
-        kept = []
-        for name in sorted(subdirectories):
-            if name == ".git":
-                continue
-            if is_excluded((base / name).relative_to(root).as_posix() + "/", patterns):
-                yield str(base / name)
-            else:
-                kept.append(name)
-        subdirectories[:] = kept
-        for name in sorted(names):
-            if name.endswith(".py") and is_excluded((base / name).relative_to(root).as_posix(), patterns):
-                yield str(base / name)
+        folders = sorted(set(subdirectories) - {".git"})
+        files = sorted(name for name in names if name.endswith(".py"))
+        dropped = _excluded_names(folders, base, root, excludes, "/")
+        subdirectories[:] = [name for name in folders if name not in dropped]
+        for name in (*dropped, *_excluded_names(files, base, root, excludes)):
+            yield str(base / name)
+
+
+def _excluded_names(
+    names: Iterable[str], base: Path, root: Path, excludes: Sequence[str], ending: str = "",
+) -> list[str]:
+    from .metrics import is_excluded
+
+    relative = base.relative_to(root)
+    return [name for name in names
+            if is_excluded((relative / name).as_posix() + ending, list(excludes))]
 
 
 _TREE_FORMATTERS = {

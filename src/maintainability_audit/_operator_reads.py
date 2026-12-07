@@ -182,16 +182,22 @@ def read_operator_file(path: Path) -> str:
     ordinary setup. The audited tree's own default path is a different
     question and `discovered_config` already refuses a symlink there.
     """
-    # Opened once, then checked and read **through that handle** — the
-    # same discipline `_safe_write` uses for writes, and for the same
-    # reason. Checking `os.stat(path)` and then calling `path.read_text()`
-    # resolves the name twice, so what was measured and what is read can
-    # differ: the classic time-of-check/time-of-use gap.
-    #
-    # `O_NONBLOCK` is what makes the check possible at all. Opening a FIFO
-    # for reading otherwise blocks until a writer appears, so the process
-    # would hang *before* reaching any validation — the very failure this
-    # function exists to prevent.
+    return _read_through_one_handle(path)
+
+
+def _read_through_one_handle(path: Path) -> str:
+    """Open once, then check and read **through that handle**.
+
+    The same discipline `_safe_write` uses for writes, and for the same
+    reason. Checking `os.stat(path)` and then calling `path.read_text()`
+    resolves the name twice, so what was measured and what is read can
+    differ: the classic time-of-check/time-of-use gap.
+
+    `O_NONBLOCK` is what makes the check possible at all. Opening a FIFO
+    for reading otherwise blocks until a writer appears, so the process
+    would hang *before* reaching any validation — the very failure this
+    function exists to prevent.
+    """
     handle = open_regular_file(
         path,
         "This reads configuration and baselines; a device, socket or FIFO "

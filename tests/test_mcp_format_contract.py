@@ -74,13 +74,9 @@ def test_the_tool_docstring_hosts_read_names_both_skins() -> None:
     host renders for the person choosing a format, and it is the one that
     was still wrong after the internal fix.
     """
-    import inspect
-
     from maintainability_audit import mcp_server
 
-    source = inspect.getsource(mcp_server)
-    start = source.index("async def audit_repository_tool")
-    doc = source[start:source.index('"""', source.index('"""', start) + 3)]
+    doc = mcp_server._audit_tool_for(mcp_server._RootLedger([])).__doc__ or ""
 
     assert "bounded" in doc.lower(), "the tool docstring must name the chat skin as bounded"
     assert "complete" in doc.lower(), "the tool docstring must name markdown as complete"

@@ -224,7 +224,30 @@ def scan_bounded(
     before 1.2.0; C++ and C# would have made four, which is how a fix
     lands in three of them and the fourth keeps the bug.
 
-    The rules the loop enforces, identically for every language:
+    The rules the loop enforces, identically for every language, are
+    documented field by field on `_ScanRules`.
+    """
+    rules = _ScanRules(recognise, descend, ignore, skip_preprocessor, skip_bare,
+                       find_end or _bounded_end)
+    masked = (mask or mask_lines)(lines)
+    ranges: list[DeclRange] = []
+    number = 1
+    while number <= len(masked):
+        number, found = _scan_step(masked, lines, number, rules)
+        if found is not None:
+            ranges.append(found)
+    ranges.sort(key=lambda item: (item.start, item.end))
+    return ranges, masked
+
+
+@dataclass(frozen=True)
+class _ScanRules:
+    """The language-shaped choices `scan_bounded` was called with.
+
+    Bundled so the per-line step can read them without a nine-argument
+    signature.
+
+    The rules `scan_bounded` enforces, identically for every language:
 
     - A body is bounded by its own braces (`_block_end`), and by
       indentation when braces cannot resolve it. Nothing runs to
@@ -254,26 +277,6 @@ def scan_bounded(
       The masked copy is returned and is what complexity is scored
       over, so a language masked wrongly is a language *measured*
       wrongly, not merely parsed wrongly.
-    """
-    rules = _ScanRules(recognise, descend, ignore, skip_preprocessor, skip_bare,
-                       find_end or _bounded_end)
-    masked = (mask or mask_lines)(lines)
-    ranges: list[DeclRange] = []
-    number = 1
-    while number <= len(masked):
-        number, found = _scan_step(masked, lines, number, rules)
-        if found is not None:
-            ranges.append(found)
-    ranges.sort(key=lambda item: (item.start, item.end))
-    return ranges, masked
-
-
-@dataclass(frozen=True)
-class _ScanRules:
-    """The language-shaped choices `scan_bounded` was called with.
-
-    Bundled so the per-line step can read them without a nine-argument
-    signature; each field is documented on `scan_bounded` itself.
     """
 
     recognise: Recogniser

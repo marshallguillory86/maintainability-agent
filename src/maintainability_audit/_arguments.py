@@ -155,6 +155,13 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--baseline", help="Existing baseline JSON. With --fail-on-new, only new findings fail.")
     parser.add_argument("--write-baseline", help="Write current findings to a baseline JSON file.")
     parser.add_argument("--fail-on-new", action="store_true", help="Fail only when findings are not in --baseline.")
+    _add_scan_arguments(parser)
+    _add_gate_arguments(parser)
+    _add_setup_actions(parser)
+
+
+def _add_scan_arguments(parser: argparse.ArgumentParser) -> None:
+    """What evidence a scan gathers, what it shows, and what it records."""
     parser.add_argument(
         "--analyzers", action="store_true",
         help="Force the external analyzer pool on for this run. The pool is "
@@ -199,8 +206,6 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
              "The shape of a series is what a trend reads, and a thousand "
              "commits is hours of work nobody asked for.",
     )
-    _add_gate_arguments(parser)
-    _add_setup_actions(parser)
 
 
 def _add_setup_actions(parser: argparse.ArgumentParser) -> None:
@@ -220,6 +225,12 @@ def _add_setup_actions(parser: argparse.ArgumentParser) -> None:
              "own without asking, because that is an upgrade. Honours "
              "core.hooksPath.",
     )
+    _add_updater_actions(parser)
+    _add_skill_and_target_options(parser)
+
+
+def _add_updater_actions(parser: argparse.ArgumentParser) -> None:
+    """Self-update, and the launch agent that runs it."""
     parser.add_argument(
         "--update", action="store_true",
         help="Upgrade this install to the newest release (never a downgrade), "
@@ -238,6 +249,10 @@ def _add_setup_actions(parser: argparse.ArgumentParser) -> None:
         "--no-launchctl", action="store_true",
         help="With --install-updater: write the agent without loading it.",
     )
+
+
+def _add_skill_and_target_options(parser: argparse.ArgumentParser) -> None:
+    """Where --install-skill and --init-agent-standards write."""
     parser.add_argument(
         "--skills-dir", default=None, metavar="DIR",
         help="Where --install-skill writes (default: ~/.claude/skills).",

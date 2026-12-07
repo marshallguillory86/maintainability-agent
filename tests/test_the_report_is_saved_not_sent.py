@@ -121,7 +121,7 @@ def test_the_published_tool_takes_the_location_and_says_what_it_does() -> None:
     source = inspect.getsource(mcp_server)
     tool = source[source.index("async def audit_repository_tool("):]
     signature = tool[:tool.index(") -> dict[str, Any]:")]
-    doc = tool[:tool.index("del ctx")]
+    doc = mcp_server._audit_tool_for(mcp_server._RootLedger([])).__doc__ or ""
 
     assert "output_path: str | None = None" in signature
     assert "output_path" in doc and "saved" in doc

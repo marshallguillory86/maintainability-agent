@@ -26,13 +26,14 @@ timeout, isolation and version capture in one auditable place.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from importlib import metadata
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
 from ._metrics_types import Finding, Measurement
 from ._runner import Invocation, ToolResult, batches
@@ -140,12 +141,35 @@ def _names_as_paths(excludes: Sequence[str], root: Path) -> tuple[str, ...]:
 
     A path dialect (interrogate's `--exclude`) names locations, so
     `calibration/.corpus/` becomes `<root>/calibration/.corpus`. A wildcard
-    such as `*.min.js` names no location and cannot be spelled here; it is
-    left out, which can only under-exclude — the scan's own filter still
-    applies it to what the tool reports.
+    such as `*.min.js` names no location, so it and any nested match are
+    found in the tree by `_excluded_locations`. A whole-tree rate names no
+    file, so nothing can be filtered from it afterwards (D259).
     """
-    return tuple(str(root / pattern.strip("/")) for pattern in excludes
-                 if not any(ch in pattern for ch in "*?["))
+    named = tuple(str(root / pattern.strip("/")) for pattern in excludes
+                  if not any(ch in pattern for ch in "*?["))
+    return tuple(dict.fromkeys((*named, *_excluded_locations(excludes, root))))
+
+
+def _excluded_locations(excludes: Sequence[str], root: Path) -> Iterator[str]:
+    """Each directory the patterns exclude, and each Python file outside those."""
+    for directory, subdirectories, names in os.walk(root, followlinks=False):
+        base = Path(directory)
+        folders = sorted(set(subdirectories) - {".git"})
+        files = sorted(name for name in names if name.endswith(".py"))
+        dropped = _excluded_names(folders, base, root, excludes, "/")
+        subdirectories[:] = [name for name in folders if name not in dropped]
+        for name in (*dropped, *_excluded_names(files, base, root, excludes)):
+            yield str(base / name)
+
+
+def _excluded_names(
+    names: Iterable[str], base: Path, root: Path, excludes: Sequence[str], ending: str = "",
+) -> list[str]:
+    from .metrics import is_excluded
+
+    relative = base.relative_to(root)
+    return [name for name in names
+            if is_excluded((relative / name).as_posix() + ending, list(excludes))]
 
 
 _TREE_FORMATTERS = {
@@ -509,89 +533,3 @@ def _npx(tool: str, *args: str) -> tuple[str, ...]:
     if _ACQUIRE_TOOLS:
         return ("npx", "--yes", tool, *args)
     return (tool, *args)
-
-
-def ours_only(
-    items: list[Any], root: Path, inventory: Any, told_about_trees: bool = True
-) -> list[Any]:
-    """Drop measurements or findings about code the team did not write.
-
-    Tools report paths however they like — absolute, relative, or
-    relative to their own working directory — so each is reduced to a
-    repository-relative posix path before it is looked up. A path that
-    cannot be placed inside the tree is kept: an unrecognised location
-    is not evidence of foreign code, and silently dropping it would be
-    the same absence-as-value mistake in a new place.
-
-    `told_about_trees` decides the fate of a tree-wide rate — jscpd's
-    duplication percentage, interrogate's coverage — which carries an
-    empty path and survives any path-exact filter. Told, the rate
-    describes our code and stands. Untold, it counted somebody else's
-    files and nothing after the fact can correct it, so it is dropped
-    rather than adjusted: a corrected-looking number nobody computed is
-    worse than no number.
-    """
-    not_ours = inventory.not_ours()
-    if not not_ours:
-        return list(items)
-    return [
-        item for item in items
-        if _relative_path(item.path, root) not in not_ours
-        and (told_about_trees or item.path != "")
-    ]
-
-
-def _relative_path(path: str, root: Path) -> str:
-    try:
-        return Path(path).resolve().relative_to(root.resolve()).as_posix()
-    except (OSError, ValueError):
-        return path.replace("\\", "/")
-
-
-def apply_staleness(adapter: Any, root: Path, excludes: Any,
-                    extraction: Extraction) -> tuple[dict[str, Any] | None, Extraction]:
-    """ADR 012's evidence, applied: the row gets the mtimes, stale findings say so.
-
-    ``None`` evidence means the adapter does not measure staleness —
-    the question does not apply to source-read tools. When bytecode is
-    older than the newest surviving source, every finding is labeled,
-    because advice derived from stale compilation must not read like
-    advice about the tree as it stands (P8).
-    """
-    measures = getattr(adapter, "staleness", None)
-    if measures is None:
-        return None, extraction
-    evidence = measures(root, excludes=excludes)
-    if evidence["stale"]:
-        extraction = replace(extraction, findings=tuple(
-            replace(finding,
-                    message=f"{finding.message} [measured against stale compilation]")
-            for finding in extraction.findings
-        ))
-    return evidence, extraction
-
-
-def ours_only_extraction(
-    extraction: Extraction, root: Path, adapter: Any,
-    excludes: Sequence[str], inventory: Any,
-) -> Extraction:
-    """The backstop, applied per tool before its contribution is counted.
-
-    A tool is not obliged to honour the exclusions it was handed —
-    `test_adapters` already records that some ignore them. Naming the
-    classified trees keeps a well-behaved tool from reading the files;
-    this keeps a badly-behaved one from reporting them, and keeps the
-    coverage record describing what survived rather than what was seen.
-    """
-    if inventory is None:
-        return extraction
-    told = (
-        adapter.received_trees(excludes)
-        if hasattr(adapter, "received_trees")
-        else bool(getattr(excludes, "trees", ()))
-    )
-    return replace(
-        extraction,
-        measurements=tuple(ours_only(list(extraction.measurements), root, inventory, told)),
-        findings=tuple(ours_only(list(extraction.findings), root, inventory, told)),
-    )

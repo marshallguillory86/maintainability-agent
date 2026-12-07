@@ -337,15 +337,12 @@ def test_a_fifo_where_the_history_goes_does_not_hang_the_read(
         "    print('refused')\n"
     ).format(src=str(ROOT / "src"), target=str(history))
 
-    # NOTE (implementor, not the test author): this probe's result is
-    # never asserted on, so the test passes on any outcome that does not
-    # time out. Left as the test engineer wrote it apart from dropping
-    # the unused binding, which ruff rejects; the missing assertion is
-    # theirs to add.
-    subprocess.run(  # noqa: S603
+    result = subprocess.run(  # noqa: S603
         [sys.executable, "-c", probe],
         capture_output=True, text=True, timeout=20, check=False,
     )
+
+    assert result.stdout.strip() == "refused", result.stdout + result.stderr
 
 
 def test_a_fifo_discovered_by_the_source_scan_is_refused_without_hanging(

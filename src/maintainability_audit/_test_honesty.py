@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import re
+import tokenize
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -40,13 +41,28 @@ _SKIPS = tuple(re.compile(pattern, re.IGNORECASE)
 )
 
 
-def _skip_in(text: str) -> bool:
+#: The token kinds that are a string's text; an f-string's is its own from 3.12.
+_TEXT_TOKENS = frozenset({"STRING", "FSTRING_MIDDLE"})
+
+Position = tuple[int, int]
+
+
+def _string_spans(lines: list[str]) -> list[tuple[Position, Position]]:
+    """Where a Python file's strings start and end, as (line, column); none if it does not read."""
+    feed = iter([f"{line}\n" for line in lines])
+    try:
+        return [(token.start, token.end) for token in tokenize.generate_tokens(lambda: next(feed, ""))
+                if tokenize.tok_name[token.type] in _TEXT_TOKENS]
+    except (tokenize.TokenError, SyntaxError):
+        return []
+
+
+def _skip_in(number: int, text: str, strings: list[tuple[Position, Position]]) -> bool:
     """Whether this line skips a test, rather than mentioning a skip."""
-    for pattern in _SKIPS:
-        match = pattern.search(text)
-        if match and not _is_quoted(text, match.start()):
-            return True
-    return False
+    return any(
+        not _is_quoted(text, match.start())
+        and not any(start <= (number, match.start()) < end for start, end in strings)
+        for pattern in _SKIPS for match in pattern.finditer(text))
 
 
 def skipped_tests(root: Path, files: list[Path], source: SourceIndex) -> list[dict[str, Any]]:
@@ -56,8 +72,12 @@ def skipped_tests(root: Path, files: list[Path], source: SourceIndex) -> list[di
         rel = path.relative_to(root).as_posix()
         if not is_test_path(rel):
             continue
-        for number, text in enumerate(source.lines(path), 1):
-            if _skip_in(text):
+        lines = source.lines(path)
+        numbers = [n for n, text in enumerate(lines, 1) if _skip_in(n, text, [])]
+        strings = _string_spans(lines) if numbers and path.suffix == ".py" else []
+        for number in numbers:
+            text = lines[number - 1]
+            if _skip_in(number, text, strings):
                 found.append({"path": rel, "line": number, "text": text.strip()[:180]})
     return found
 

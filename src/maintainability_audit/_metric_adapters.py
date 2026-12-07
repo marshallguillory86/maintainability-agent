@@ -40,17 +40,19 @@ def expand_files(
     means they walk `.venv` and `node_modules` and report vendored code as
     the user's, so the exclusion is applied here by choosing what to name.
     """
-    # Two inputs, two matchers. Config patterns are names, matched
-    # against any component; inventory paths are locations, matched as
+    # Two inputs, two matchers. Config patterns go to the built-in scan's
+    # own matcher, on the path below the root (D259: comparing them with
+    # single components missed `src/gen/` and `*_pb2.py`, and matched the
+    # folders above the root); inventory paths are locations, matched as
     # bounded prefixes by `Exclusions.covers`. Running both through one
     # `part in skip` loop is what made `lib` mean every directory called
     # lib and quietly dropped first-party `src/lib/owned.py`.
     # The same boundary the built-in scan applies (D36). These paths
     # become analyzer argv, so a symlink out of the tree does not just
     # get read — it gets handed to a child process as a target.
-    from .metrics import within
+    from .metrics import is_excluded, within
 
-    skip = tuple(e.rstrip("/") for e in excludes)
+    patterns = list(excludes)
     covers = getattr(excludes, "covers", lambda _relative: False)
     resolved_root = root.resolve()
     eligible = [
@@ -59,7 +61,7 @@ def expand_files(
         if path.suffix in suffixes
         and path.is_file()
         and within(resolved_root, path)
-        and not any(part in skip for part in path.parts)
+        and not is_excluded(path.relative_to(root).as_posix(), patterns)
         and not covers(path.relative_to(root).as_posix())
     ]
     return tuple(eligible)
@@ -85,9 +87,21 @@ class LizardAdapter(BaseAdapter):
             # `--exclude` is fnmatch over the full pathname, not a regex: a
             # `^lib(/|$)` pattern matches no filename at all, so the tree
             # was never excluded and only `ours_only` hid it.
+            # One flag per pattern: joined by commas they are one pattern,
+            # which matches nothing (D259).
             extra_args=("--csv",), exclude_flag="--exclude",
-            exclude_dialect="fnmatch",
+            exclude_dialect="fnmatch", exclude_repeat=True,
         )
+
+    def operator_patterns(self, excludes: Sequence[str], root: Path | None = None) -> tuple[str, ...]:
+        """The operator's names as globs over the whole path, which is what lizard matches."""
+        spelled: list[str] = []
+        for pattern in excludes:
+            bare = pattern.removeprefix("**/").rstrip("/")
+            spelled.append(f"*/{bare}/*")
+            if not pattern.endswith("/"):
+                spelled.append(f"*/{bare}")
+        return tuple(spelled)
 
     def _read(self, result: ToolResult) -> Extraction:
         measurements: list[Measurement] = []

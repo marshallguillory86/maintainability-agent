@@ -67,9 +67,10 @@ def test_every_skip_marker_in_a_test_file_is_reported_by_path_and_line(tmp_path:
 
 
 def test_a_skip_outside_a_test_file_or_inside_a_string_is_not_reported(tmp_path: Path) -> None:
-    report = _report(_tree(tmp_path, MARKERS))
+    quoted = {"tests/test_text.py": ["NOTE = '  pytest.skip(1) is how a test is skipped'"]}
+    report = _report(_tree(tmp_path, MARKERS | quoted))
 
-    assert "src/app.py" not in {item["path"] for item in report["test_honesty"]["skipped"]}
+    assert {item["path"] for item in report["test_honesty"]["skipped"]} == set(MARKERS)
 
 
 def test_an_excluded_test_file_is_not_reported(tmp_path: Path) -> None:

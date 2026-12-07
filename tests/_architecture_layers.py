@@ -162,6 +162,9 @@ SCANNERS = {"metrics", "_discovery", "_practice", "duplication", "deadcode", "id
             # and it only ever supplies a setup question's default.
             "_test_commands",
             "history", "_adapters",
+            # `_analyzer_scope` drops an analyzer's readings about code that
+            # is not the operator's; split from `_adapters` at the size line.
+            "_analyzer_scope",
             # `_generic` is the same layer: it turns tool output into
             # findings, differing only in that its parsers are shared
             # across tools rather than written per tool.

@@ -68,6 +68,8 @@ Dependency-light native scanner; Markdown, JSON, SARIF and PR-comment output; bo
 
 **5.3.2 (2026-12-06): the code-scanning backlog, on the operator's order.** Every open code-scanning warning on this repository is closed in the code: the long functions are split and three files are brought under the 600-line warning, with behaviour unchanged. The security floor now completes on `main`: semgrep runs instead of failing silently, osv-scanner reads the pinned analyzer pool instead of finding nothing, and Checkov reads the workflows it was skipping (D257). Nothing user-facing changed.
 
+**5.3.3 (2026-12-07): defects only, on the operator's order.** What an operator excludes stays out of every external analyzer's findings (D259), skip text inside a string is no longer reported as a skipped test (D260), two tests that could not fail now can, and no workflow takes typed input (D258). Nothing further is planned.
+
 **5.2.0 (2026-12-05): complete findings and a narrower push gate.** Capped report lists no longer hide findings from SARIF, baselines or `--fail-on-new`, and every display says when it shows part of a list (D240, D248). Repositories that keep device data and sync it are asked for a client test that switches accounts (D239, report-only). Swift test targets are read as tests (D238). The pre-push gate runs only the tests a change reaches.
 
 ## ADR 001 is finished

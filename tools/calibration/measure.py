@@ -305,7 +305,7 @@ MEASUREMENT_PATH = (
     "_ranges_core", "_ranges_js", "_ranges_java", "_ranges_c", "_ranges_cpp",
     "_ranges_csharp", "_ranges_fortran", "_tokens",
     "duplication", "deadcode", "idioms", "similarity", "history",
-    "_discovery", "_practice", "_analysis", "_adapters", "_generic",
+    "_discovery", "_practice", "_analysis", "_adapters", "_analyzer_scope", "_generic",
     "_metric_adapters", "_verdict_adapters", "_jvm_adapters", "_tool_adapters",
     "_selection", "_pressures", "_built_ins",
     # Missing until 2026-10-02: eight of the fifteen language scanners and

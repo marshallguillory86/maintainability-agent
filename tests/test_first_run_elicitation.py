@@ -345,6 +345,9 @@ def test_one_native_elicitation_configures_and_then_asks_before_auditing(
 ) -> None:
     """D27: setup answers configure the agent; they do not start an audit.
 
+    Covers existing behaviour: unchanged; a helper was split out of it to
+    bring it under the 60-line warning.
+
     This test used to be named for the opposite contract — answers
     applied "to that same audit" — and that was the behaviour: a host
     that could be elicited was asked the setup questions and handed a

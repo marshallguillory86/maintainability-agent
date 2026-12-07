@@ -215,6 +215,9 @@ def _chat_instruction_surfaces() -> tuple[str, dict[str, str]]:
 def test_every_chat_instruction_surface_calls_the_tool_before_inspecting_config() -> None:
     """D47: D21's rule reached the skill and stopped there.
 
+    Covers existing behaviour: unchanged; a helper was split out of it to
+    bring it under the 60-line warning.
+
     Found by inspection on 2026-08-24 while diagnosing a field report.
     The report itself is *not* explained by this: that host loaded a
     pre-D21 skill out of an installed wheel older than the fix, and

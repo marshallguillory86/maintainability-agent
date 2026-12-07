@@ -169,6 +169,9 @@ def _reference_after_disclosures(anchor: dict, score: dict) -> dict:
 def test_renaming_moved_no_value(name: str, tmp_path: Path) -> None:
     """Every field compared against the captured a6b3c0f output.
 
+    Covers existing behaviour: unchanged; a helper was split out of it to
+    bring it under the 60-line warning.
+
     Values come from the anchor, never from this file: a test that
     hard-codes what it expects cannot distinguish "unchanged" from
     "changed to the number I typed".

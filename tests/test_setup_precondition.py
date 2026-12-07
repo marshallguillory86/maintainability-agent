@@ -106,6 +106,16 @@ def test_a_completed_mcp_audit_marks_seen_even_when_a_gate_fails(
     assert repo_first_run(root) is False
 
 
+_HTML_WITHOUT_THE_POOL = {
+    "run_pool": "no",  # no pool: this test is about the gate, not tools
+    "depth": "baseline",
+    "license_policy": "permissive",
+    "economics": "skip",
+    "default_format": "html",
+    "record_scan_history": "no",
+}
+
+
 def test_setup_is_a_precondition_and_answering_it_yields_the_real_report(
     tmp_path: Path,
 ) -> None:
@@ -138,14 +148,7 @@ def test_setup_is_a_precondition_and_answering_it_yields_the_real_report(
     # Repeating the call must not wear the precondition down.
     assert audit_repository(str(root), roots=roots)["audit_ran"] is False
 
-    apply_answers(root, {
-        "run_pool": "no",  # no pool: this test is about the gate, not tools
-        "depth": "baseline",
-        "license_policy": "permissive",
-        "economics": "skip",
-        "default_format": "html",
-        "record_scan_history": "no",
-    })
+    apply_answers(root, _HTML_WITHOUT_THE_POOL)
 
     # Configured now — and still not audited. Running is its own
     # decision, offered alongside the way back into setup, on this run

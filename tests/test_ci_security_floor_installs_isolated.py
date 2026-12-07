@@ -156,6 +156,20 @@ def test_install_floor_passes_only_project_defined_extras() -> None:
     assert extras == {"dev"}
 
 
+def test_semgrep_finds_its_own_pysemgrep() -> None:
+    """The `semgrep` launcher hands SARIF output to `pysemgrep`, looked up on PATH.
+
+    With only `semgrep` linked, PATH answers with the copy njsscan installed
+    into the package interpreter, which cannot start beside `mcp` 2: it exits
+    1 and writes nothing, and every main run recorded `semgrep.tool_error`.
+    """
+    scanner = _step_named(_audit_body(), "Install semgrep and checkov in their own venv (main only)")
+    link = re.search(r"^\s*ln\s+-s\s+(.+)$", scanner, re.MULTILINE)
+    assert link, "the scanner step must link its executables into a PATH directory"
+    sources = {Path(item).name for item in link.group(1).split()[:-1]}
+    assert {"semgrep", "pysemgrep", "checkov"} <= sources, sources
+
+
 def test_security_scanners_are_pinned_in_a_gated_private_venv() -> None:
     """Semgrep and checkov use an isolated, pinned, boundary-only venv."""
     body = _audit_body()
@@ -194,6 +208,7 @@ def test_security_scanners_are_pinned_in_a_gated_private_venv() -> None:
 
     links = re.search(
         rf"^\s*ln\s+-s\s+{re.escape(venv_path)}/bin/semgrep\s+"
+        rf"{re.escape(venv_path)}/bin/pysemgrep\s+"
         rf"{re.escape(venv_path)}/bin/checkov\s+([^\s\\]+)/?\s*$",
         scanner_step,
         re.MULTILINE,

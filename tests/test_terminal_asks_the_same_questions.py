@@ -37,22 +37,29 @@ ASKED_ELSEWHERE = {
 
 
 def _terminal_answer_keys() -> set[str]:
-    """The keys `maybe_prompt_first_run` puts in its answers dict.
+    """The keys of the answers dict `maybe_prompt_first_run` applies.
+
+    It builds that dict in `_ask_setup_questions`; the call is checked too,
+    so a question set nobody asks does not count as asked.
 
     Read from the source rather than by running it, because running it
     needs a TTY and thirteen scripted answers — and a test that mocks
     the prompt loop would pass on a function that asks nothing.
     """
     tree = ast.parse(FIRST_RUN.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if not (isinstance(node, ast.FunctionDef) and node.name == "maybe_prompt_first_run"):
-            continue
-        for inner in ast.walk(node):
-            if isinstance(inner, ast.Dict):
-                keys = {k.value for k in inner.keys if isinstance(k, ast.Constant)}
-                if "depth" in keys:          # the answers dict, not some other literal
-                    return keys
-    raise AssertionError("maybe_prompt_first_run no longer builds an answers dict")
+    functions = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+    called = {
+        n.func.id
+        for n in ast.walk(functions["maybe_prompt_first_run"])
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+    }
+    assert "_ask_setup_questions" in called, "maybe_prompt_first_run asks no setup questions"
+    for inner in ast.walk(functions["_ask_setup_questions"]):
+        if isinstance(inner, ast.Dict):
+            keys = {k.value for k in inner.keys if isinstance(k, ast.Constant)}
+            if "depth" in keys:          # the answers dict, not some other literal
+                return keys
+    raise AssertionError("_ask_setup_questions no longer builds an answers dict")
 
 
 def test_the_terminal_asks_every_setup_question() -> None:

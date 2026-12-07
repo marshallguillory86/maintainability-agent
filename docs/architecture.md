@@ -41,6 +41,7 @@ flowchart TB
     prompts["prompts"]
     _prompt_sections["_prompt_sections"]
     _prompt_finding_sections["_prompt_finding_sections"]
+    _prompt_pressure["_prompt_pressure"]
     _hostile_prompt["_hostile_prompt"]
     sarif["sarif"]
     baseline["baseline"]
@@ -64,6 +65,7 @@ flowchart TB
 
   subgraph assembly["assembly — builds the report, calls the scorer once"]
     report["report"]
+    _report_document["_report_document"]
     _analysis["_analysis"]
     _pipeline_results["_pipeline_results"]
     _documents["_documents"]

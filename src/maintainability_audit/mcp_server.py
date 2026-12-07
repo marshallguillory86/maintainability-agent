@@ -287,31 +287,9 @@ def _run_audit_tool(ledger, tool_error, repository_root, config_path, changed_on
         raise tool_error(str(refusal)) from refusal
 
 
-def _audit_tool_for(ledger: _RootLedger) -> Any:
-    """Build the `audit_repository` coroutine over `ledger`, the live
-    allow-list, so each call resolves paths against the grants in force
-    at that moment and not the set the process started with.
-    """
-    from mcp.server.mcpserver.exceptions import ToolError as tool_error
-
-    async def audit_repository_tool(
-        repository_root: str,
-        config_path: str | None = None,
-        changed_only: str | None = None,
-        run_analyzers: bool | None = None,
-        format: str | None = None,
-        record_history: bool | None = None,
-        baseline_path: str | None = None,
-        write_baseline: bool = False,
-        include_prompt: bool = True,
-        action: str | None = None,
-        setup_answers: dict[str, str] | None = None,
-        setup: Any = None,
-        grant: Any = None,
-        output_path: str | None = None,
-        ctx: Any = None,
-    ) -> dict[str, Any]:
-        """Audit one authorized repository and return findings plus a bounded remediation prompt.
+#: The `audit_repository` description MCP hosts read: the tool function's
+#: docstring, held here so the function stays readable.
+AUDIT_TOOL_DESCRIPTION = """Audit one authorized repository and return findings plus a bounded remediation prompt.
 
 Nothing is audited until the user has been asked twice: once to
 configure the repository, once to say go. Unset ``action`` — the
@@ -356,6 +334,32 @@ unset and an existing series appends; otherwise the persisted
 first-run consent decides (decision 4) — capability never
 records, only an answer does.
 """
+
+
+def _audit_tool_for(ledger: _RootLedger) -> Any:
+    """Build the `audit_repository` coroutine over `ledger`, the live
+    allow-list, so each call resolves paths against the grants in force
+    at that moment and not the set the process started with.
+    """
+    from mcp.server.mcpserver.exceptions import ToolError as tool_error
+
+    async def audit_repository_tool(
+        repository_root: str,
+        config_path: str | None = None,
+        changed_only: str | None = None,
+        run_analyzers: bool | None = None,
+        format: str | None = None,
+        record_history: bool | None = None,
+        baseline_path: str | None = None,
+        write_baseline: bool = False,
+        include_prompt: bool = True,
+        action: str | None = None,
+        setup_answers: dict[str, str] | None = None,
+        setup: Any = None,
+        grant: Any = None,
+        output_path: str | None = None,
+        ctx: Any = None,
+    ) -> dict[str, Any]:
         del ctx  # the resolvers already used it; kept so hosts see progress hooks
         return _run_audit_tool(
             ledger, tool_error,
@@ -364,6 +368,7 @@ records, only an answer does.
             action, setup_answers, setup, grant, output_path,
         )
 
+    audit_repository_tool.__doc__ = AUDIT_TOOL_DESCRIPTION
     return audit_repository_tool
 
 

@@ -32,6 +32,8 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
 
@@ -146,6 +148,41 @@ def real_population_floors(monkeypatch):
     return SHIPPED_FLOORS
 
 
+@contextmanager
+def _restored_environ(names: tuple[str, ...]) -> Iterator[None]:
+    """Put each named environment variable back as it was, set or unset."""
+    previous = {name: os.environ.get(name) for name in names}
+    try:
+        yield
+    finally:
+        for name, value in previous.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
+# Settings that must hold no matter what any configuration file says,
+# which is why they go through `GIT_CONFIG_COUNT` -- the one layer no
+# config file can outrank. Each is here for its own reason:
+#
+# * `gc.auto` and `maintenance.auto` are on by git's *built-in
+#   defaults* (6700 and true), not by a config file, so isolating
+#   configuration cannot turn them off. See `_git_never_maintains_the_fixtures`.
+# * `commit.gpgsign` and `tag.gpgsign` are not about the developer's
+#   machine -- `_git_ignores_developer_configuration` already handles
+#   that class. They are here because a fixture repository has no
+#   signing key, so an attempted signature cannot succeed, it can only
+#   abort the command. A test that supplies its own hostile global
+#   config to exercise something else should not have to know that.
+_GIT_HOUSEKEEPING_OFF = (
+    ("gc.auto", "0"),
+    ("maintenance.auto", "false"),
+    ("commit.gpgsign", "false"),
+    ("tag.gpgsign", "false"),
+)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _git_never_maintains_the_fixtures() -> Iterator[None]:
     """Stop git's background maintenance writing into fixture repos.
@@ -171,44 +208,17 @@ def _git_never_maintains_the_fixtures() -> Iterator[None]:
     redirect a command at another repository; these only turn off
     housekeeping.
     """
-    # Settings that must hold no matter what any configuration file says,
-    # which is why they go through `GIT_CONFIG_COUNT` -- the one layer no
-    # config file can outrank. Each is here for its own reason:
-    #
-    # * `gc.auto` and `maintenance.auto` are on by git's *built-in
-    #   defaults* (6700 and true), not by a config file, so isolating
-    #   configuration cannot turn them off. See this docstring.
-    # * `commit.gpgsign` and `tag.gpgsign` are not about the developer's
-    #   machine -- `_git_ignores_developer_configuration` already handles
-    #   that class. They are here because a fixture repository has no
-    #   signing key, so an attempted signature cannot succeed, it can only
-    #   abort the command. A test that supplies its own hostile global
-    #   config to exercise something else should not have to know that.
-    settings = (
-        ("gc.auto", "0"),
-        ("maintenance.auto", "false"),
-        ("commit.gpgsign", "false"),
-        ("tag.gpgsign", "false"),
-    )
-    previous = {
-        name: os.environ.get(name)
-        for name in ("GIT_CONFIG_COUNT", *(
-            f"GIT_CONFIG_{part}_{index}"
-            for index in range(len(settings)) for part in ("KEY", "VALUE")
-        ))
-    }
-    os.environ["GIT_CONFIG_COUNT"] = str(len(settings))
-    for index, (key, value) in enumerate(settings):
-        os.environ[f"GIT_CONFIG_KEY_{index}"] = key
-        os.environ[f"GIT_CONFIG_VALUE_{index}"] = value
-    try:
+    settings = _GIT_HOUSEKEEPING_OFF
+    names = ("GIT_CONFIG_COUNT", *(
+        f"GIT_CONFIG_{part}_{index}"
+        for index in range(len(settings)) for part in ("KEY", "VALUE")
+    ))
+    with _restored_environ(names):
+        os.environ["GIT_CONFIG_COUNT"] = str(len(settings))
+        for index, (key, value) in enumerate(settings):
+            os.environ[f"GIT_CONFIG_KEY_{index}"] = key
+            os.environ[f"GIT_CONFIG_VALUE_{index}"] = value
         yield
-    finally:
-        for name, value in previous.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
 
 
 def child_import_path() -> str:
@@ -302,7 +312,13 @@ def _git_ignores_developer_configuration(tmp_path_factory) -> Iterator[None]:
     home = tmp_path_factory.mktemp("git-isolation-home")
     names = ("HOME", "USERPROFILE", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
              "GIT_CONFIG_NOSYSTEM", "PYTHONPATH", "PYTHONUSERBASE")
-    previous = {name: os.environ.get(name) for name in names}
+    with _restored_environ(names):
+        _point_git_at_an_empty_home(home)
+        yield
+
+
+def _point_git_at_an_empty_home(home: Path) -> None:
+    """The settings `_git_ignores_developer_configuration` holds for the session."""
     # Read before `HOME` moves, because Python derives the user base from
     # it. `PYTHONPATH` below repairs imports for children that keep it,
     # but the product's runner strips `PYTHONPATH` from every analyzer
@@ -319,14 +335,6 @@ def _git_ignores_developer_configuration(tmp_path_factory) -> Iterator[None]:
     os.environ.pop("GIT_CONFIG_SYSTEM", None)
     # Repaired here because it is broken here: see `child_import_path`.
     os.environ["PYTHONPATH"] = child_import_path()
-    try:
-        yield
-    finally:
-        for name, value in previous.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
 
 
 # The guards for everything in this file live in `test_suite_isolation.py`,

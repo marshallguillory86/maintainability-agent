@@ -383,26 +383,9 @@ def test_an_unconfigured_repository_refuses_through_the_resource_seam() -> None:
     that cannot survive being replaced. Weakening the assertion back to
     the substring is now a failing test rather than a silent hole.
     """
-    from mcp.server.mcpserver.exceptions import ResourceError
-
-    try:
-        from mcp.server.mcpserver.exceptions import UnexpectedResourceError
-    except ImportError:  # pragma: no cover - depends on the resolved mcp
-        UnexpectedResourceError = ()  # type: ignore[assignment,misc]
-
-    with tempfile.TemporaryDirectory() as work:
-        # Adversarial on purpose: this name lands in the URI, and so in
-        # the 2.0.0 crash wrapper's message. See the docstring.
-        base = Path(work) / "audit_repository"
-        base.mkdir()
-        root = _repo(base)  # authorized below, deliberately unconfigured
-        server = create_server(roots=(base.resolve(),))
-
-        with pytest.raises(ResourceError) as refusal:
-            _resource_text(server, root)
-
-    message = str(refusal.value)
-    assert not isinstance(refusal.value, UnexpectedResourceError), (
+    refused = _unconfigured_resource_refusal()
+    message = str(refused)
+    assert not isinstance(refused, _unexpected_resource_error()), (
         "the resource refusal reached the reader as the SDK's crash wrapper"
     )
     # The discriminator on 2.0.0. A crash replaces the refusal's text
@@ -418,6 +401,32 @@ def test_an_unconfigured_repository_refuses_through_the_resource_seam() -> None:
         "the resource refusal reached the reader without naming the door "
         f"that can ask: {message}"
     )
-    assert isinstance(refusal.value.__cause__, SetupRequired), (
+    assert isinstance(refused.__cause__, SetupRequired), (
         "the declared refusal lost the type it was translated from"
     )
+
+
+def _unexpected_resource_error() -> type | tuple[()]:
+    """The SDK's crash wrapper on 2.1.0; nothing to exclude on 2.0.0."""
+    try:
+        from mcp.server.mcpserver.exceptions import UnexpectedResourceError
+    except ImportError:  # pragma: no cover - depends on the resolved mcp
+        return ()
+    return UnexpectedResourceError
+
+
+def _unconfigured_resource_refusal() -> BaseException:
+    """Read the report resource of an authorized, unconfigured repository."""
+    from mcp.server.mcpserver.exceptions import ResourceError
+
+    with tempfile.TemporaryDirectory() as work:
+        # Adversarial on purpose: this name lands in the URI, and so in
+        # the 2.0.0 crash wrapper's message. See the test's docstring.
+        base = Path(work) / "audit_repository"
+        base.mkdir()
+        root = _repo(base)  # authorized below, deliberately unconfigured
+        server = create_server(roots=(base.resolve(),))
+
+        with pytest.raises(ResourceError) as refusal:
+            _resource_text(server, root)
+    return refusal.value

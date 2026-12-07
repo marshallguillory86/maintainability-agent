@@ -301,27 +301,17 @@ def _accepted_content(requested_schema: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def test_one_native_elicitation_configures_and_then_asks_before_auditing(
-    tmp_path: Path,
-) -> None:
-    """D27: setup answers configure the agent; they do not start an audit.
-
-    This test used to be named for the opposite contract — answers
-    applied "to that same audit" — and that was the behaviour: a host
-    that could be elicited was asked the setup questions and handed a
-    finished report in the same call. Running is a separate decision
-    from configuring, and the user makes both. The elicitation still
-    happens exactly once; what it produces is a configured repository
-    and the run-or-reconfigure choice.
-    """
-    from mcp import Client, types
-
-    root = _repo(tmp_path)
-    source_before = (root / "app.py").read_bytes()
-    tree_before = {
+def _tree_outside_git(root: Path) -> set[Path]:
+    return {
         path.relative_to(root) for path in root.rglob("*")
         if ".git" not in path.relative_to(root).parts
     }
+
+
+def _elicit_then_run(tmp_path: Path, root: Path) -> tuple[list[Any], dict, dict]:
+    """Call the tool through a client that accepts every elicitation, then say go."""
+    from mcp import Client, types
+
     calls: list[Any] = []
 
     async def answer(_context: Any, params: Any) -> Any:
@@ -347,6 +337,29 @@ def test_one_native_elicitation_configures_and_then_asks_before_auditing(
             return first.structured_content, second.structured_content
 
     first, second = asyncio.run(exercise())
+    return calls, first, second
+
+
+def test_one_native_elicitation_configures_and_then_asks_before_auditing(
+    tmp_path: Path,
+) -> None:
+    """D27: setup answers configure the agent; they do not start an audit.
+
+    Covers existing behaviour: unchanged; a helper was split out of it to
+    bring it under the 60-line warning.
+
+    This test used to be named for the opposite contract — answers
+    applied "to that same audit" — and that was the behaviour: a host
+    that could be elicited was asked the setup questions and handed a
+    finished report in the same call. Running is a separate decision
+    from configuring, and the user makes both. The elicitation still
+    happens exactly once; what it produces is a configured repository
+    and the run-or-reconfigure choice.
+    """
+    root = _repo(tmp_path)
+    source_before = (root / "app.py").read_bytes()
+    tree_before = _tree_outside_git(root)
+    calls, first, second = _elicit_then_run(tmp_path, root)
 
     assert len(calls) == 1, "first-run setup must be one structured question set"
     # Configured by the elicitation, and then asked rather than audited.
@@ -366,11 +379,7 @@ def test_one_native_elicitation_configures_and_then_asks_before_auditing(
     assert user_config_path().is_file()
     assert user_state_path().is_file()
     assert (root / "app.py").read_bytes() == source_before
-    tree_after = {
-        path.relative_to(root) for path in root.rglob("*")
-        if ".git" not in path.relative_to(root).parts
-    }
-    assert tree_after - tree_before == {
+    assert _tree_outside_git(root) - tree_before == {
         Path(CONFIG_FILENAME),
         Path(DEFAULT_HISTORY_PATH).parent,
         Path(DEFAULT_HISTORY_PATH),

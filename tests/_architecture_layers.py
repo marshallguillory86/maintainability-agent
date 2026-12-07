@@ -269,6 +269,9 @@ ASSEMBLY = {"report", "_analysis", "_documents", "_built_ins", "_work_order",
             # parsers and thresholds rather than measuring a tree, and it
             # may never reach scoring, because one file has no population.
             "_in_loop",
+            # `_report_document` shapes the published report from the
+            # evidence `report` gathered; split at the file-size line.
+            "_report_document",
             "_work_order_weights", "_backfill"}
 PRESENTATION = {"renderers", "prompts", "sarif", "baseline", "_evidence_view",
                 # `_prompt_sections` builds the pieces `prompts` composes
@@ -283,6 +286,9 @@ PRESENTATION = {"renderers", "prompts", "sarif", "baseline", "_evidence_view",
                 # libraries), split from `_prompt_sections` at the
                 # file-size line. It renders what the report holds.
                 "_prompt_finding_sections",
+                # `_prompt_pressure` is the prompt's corpus-pressure section,
+                # split from `_prompt_sections` at the file-size line.
+                "_prompt_pressure",
                 # `_attestation` composes the conformance and ratchet
                 # records into one artifact. Presentation because it
                 # renders what the report already holds, and like every

@@ -182,28 +182,8 @@ def test_the_skill_calls_the_tool_before_inspecting_configuration() -> None:
     )
 
 
-def test_every_chat_instruction_surface_calls_the_tool_before_inspecting_config() -> None:
-    """D47: D21's rule reached the skill and stopped there.
-
-    Found by inspection on 2026-08-24 while diagnosing a field report.
-    The report itself is *not* explained by this: that host loaded a
-    pre-D21 skill out of an installed wheel older than the fix, and
-    followed its "Configuration check first" step exactly. This entry
-    was first written as that report's cause and corrected the same day
-    (see the register); the gap below is real and was separately open.
-
-    D21's fix was right, and its falsifier read
-    skills/maintainability-agent/SKILL.md and nothing else. The skill is
-    opt-in; the server instructions are what every chat host receives on
-    connect, and they said nothing about the order. The MCP prompt
-    actively taught the wrong one: "First offer the presentation choice
-    ... Then call audit_repository." A host reading the door it was
-    handed was told to ask first.
-
-    D22 already learned this lesson and checked both surfaces together.
-    Applying it only forward, never back to D21, is how the rule came to
-    live on the one surface a host may never read.
-    """
+def _chat_instruction_surfaces() -> tuple[str, dict[str, str]]:
+    """The MCP prompt's body, and every surface that tells a host what to do first."""
     # Read as source, so the adjacent-string joins have to be closed up
     # before a sentence is a sentence again.
     prompt_body = re.sub(r'"\s*"', "", (
@@ -224,12 +204,40 @@ def test_every_chat_instruction_surface_calls_the_tool_before_inspecting_config(
     from maintainability_audit.config import load_config
     from maintainability_audit.instructions import instruction_body
 
-    surfaces = {
+    return prompt_body, {
         "MCP server instructions": SERVER_INSTRUCTIONS,
         "MCP prompt": prompt_body,
         "skill": first_step,
         "generated standards pack": instruction_body("generic", load_config(None)),
     }
+
+
+def test_every_chat_instruction_surface_calls_the_tool_before_inspecting_config() -> None:
+    """D47: D21's rule reached the skill and stopped there.
+
+    Covers existing behaviour: unchanged; a helper was split out of it to
+    bring it under the 60-line warning.
+
+    Found by inspection on 2026-08-24 while diagnosing a field report.
+    The report itself is *not* explained by this: that host loaded a
+    pre-D21 skill out of an installed wheel older than the fix, and
+    followed its "Configuration check first" step exactly. This entry
+    was first written as that report's cause and corrected the same day
+    (see the register); the gap below is real and was separately open.
+
+    D21's fix was right, and its falsifier read
+    skills/maintainability-agent/SKILL.md and nothing else. The skill is
+    opt-in; the server instructions are what every chat host receives on
+    connect, and they said nothing about the order. The MCP prompt
+    actively taught the wrong one: "First offer the presentation choice
+    ... Then call audit_repository." A host reading the door it was
+    handed was told to ask first.
+
+    D22 already learned this lesson and checked both surfaces together.
+    Applying it only forward, never back to D21, is how the rule came to
+    live on the one surface a host may never read.
+    """
+    prompt_body, surfaces = _chat_instruction_surfaces()
     for name, surface in surfaces.items():
         lowered = " ".join(surface.lower().split())
         assert "audit_repository" in lowered, (
@@ -298,6 +306,22 @@ def test_every_delivery_surface_offers_all_three_presentations() -> None:
     assert mirror == skill, "the shipped skill mirror drifted from the source skill"
 
 
+def _audit_an_unconfigured_repository(tmp_path: Path) -> dict:
+    """One audit call on a fresh git repository that has never been set up."""
+    import subprocess
+
+    from maintainability_audit.mcp_server import audit_repository
+
+    root = tmp_path / "unconfigured"
+    root.mkdir()
+    (root / "README.md").write_text("# fixture\n", encoding="utf-8")
+    (root / "app.py").write_text("def ok():\n    return 1\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    return audit_repository(
+        str(root), format="json", record_history=False, roots=(tmp_path.resolve(),),
+    )
+
+
 def test_the_handed_back_questions_are_instructed_and_carry_every_format(
     tmp_path: Path,
 ) -> None:
@@ -318,20 +342,9 @@ def test_the_handed_back_questions_are_instructed_and_carry_every_format(
     repository's actual payload must carry the question and all three
     options, and both instruction surfaces must tell a host to ask it.
     """
-    import subprocess
-
     from maintainability_audit._first_run import PRESENTATIONS
-    from maintainability_audit.mcp_server import audit_repository
 
-    root = tmp_path / "unconfigured"
-    root.mkdir()
-    (root / "README.md").write_text("# fixture\n", encoding="utf-8")
-    (root / "app.py").write_text("def ok():\n    return 1\n", encoding="utf-8")
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
-
-    result = audit_repository(
-        str(root), format="json", record_history=False, roots=(tmp_path.resolve(),),
-    )
+    result = _audit_an_unconfigured_repository(tmp_path)
 
     handed_back = result.get("setup_needed")
     assert handed_back, (

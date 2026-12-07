@@ -70,23 +70,34 @@ def maybe_prompt_first_run(root: Path, explicit_config: str | None) -> None:
     just declined is the defect that staging fixed, and the terminal
     inherits the fix rather than a copy of it.
     """
-    if explicit_config or discovered_config(root) is not None:
+    if not _should_prompt(root, explicit_config):
         return
+
+    from ._mcp_setup import apply_answers
+
+    apply_answers(root, _ask_setup_questions())
+    print(f"Wrote {root / CONFIG_FILENAME}")
+
+
+def _should_prompt(root: Path, explicit_config: str | None) -> bool:
+    """Only at a terminal, only with no config and no carried answers, only when enabled."""
+    if explicit_config or discovered_config(root) is not None:
+        return False
     # The person's answers carry to a new repository on every door
     # (first-run.md; Decision 4); what is this repository's own, its test
     # command, is asked by `maybe_prompt_test_command`.
     from ._user_config import user_config_answers
 
     if user_config_answers() is not None:
-        return
+        return False
     if not _stdin_is_a_tty():
-        return
-    if not bool(DEFAULTS.get("prompt_when_interactive")):
-        return
+        return False
+    return bool(DEFAULTS.get("prompt_when_interactive"))
 
-    from ._mcp_setup import apply_answers
 
-    answers = {
+def _ask_setup_questions() -> dict[str, str]:
+    """The shared setup question set, asked in its fixed order."""
+    return {
         "run_pool": _ask(
             "Run the external analyzer pool? (yes/no) [yes]: ", ("yes", "no"), "yes"),
         "depth": _ask(
@@ -113,8 +124,6 @@ def maybe_prompt_first_run(root: Path, explicit_config: str | None) -> None:
             "(include/skip) [skip]: ", ("include", "skip"), "skip"),
         "pipeline_results": _ask_pipeline_results(),  # Decision 17
     }
-    apply_answers(root, answers)
-    print(f"Wrote {root / CONFIG_FILENAME}")
 
 
 def _stdin_is_a_tty() -> bool:

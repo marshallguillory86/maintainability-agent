@@ -12,6 +12,26 @@ stands, read the [README](README.md); if you want what is coming, the
 
 ## Unreleased
 
+## 5.3.2 - 2026-12-06
+
+Maintenance only: no score, report field or command changed.
+
+- **This repository's own code-scanning warnings are cleared.** Nineteen
+  functions over the 60-line warning are split, and `report.py`,
+  `_prompt_sections.py` and the README are brought under the 600-line
+  warning. The report document's assembly moved to `_report_document`, and the
+  prompt's corpus-pressure section to `_prompt_pressure`; both names are still
+  reachable from where they were.
+
+- **The security floor completes on `main`.** semgrep exited without SARIF on
+  every main run because its launcher found another installation's helper on
+  `PATH`; CI now links the isolated one. osv-scanner found no lockfile and ran
+  over nothing; it now reads the pinned analyzer pool in
+  `constraints/analyzers.txt`. Checkov read no workflow, because the `.git/`
+  exclusion reached it as a pattern that also matches `.github/`; the exclusion
+  is gone, and the reviewed acknowledgement that looked unused matches its
+  finding again (D257).
+
 ## 5.3.1 - 2026-12-06
 
 - **A score no longer depends on which Python runs the audit (D256).** Python

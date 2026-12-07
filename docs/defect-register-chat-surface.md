@@ -9520,9 +9520,26 @@ that both the plain and the compensated sum round wrongly
 (1.8014411394383856e+16 against 1.801441139438386e+16), and fails without the
 fix on both interpreters.
 
+### D257 — Closed: Checkov read none of this repository's workflows (Medium)
+
+Found on 2026-12-07, before the 5.3.2 release. `secure-code-agent.json` excluded
+`.git/`, and secure-code-agent hands each excluded directory to Checkov as
+`--skip-path`, an unanchored regular expression: `\.git` also matches
+`.github/`. Checkov completed on every main run and reported nothing, so the
+reviewed CKV_GHA_7 acknowledgement in `.scignore.yaml` was reported as unused,
+and this release had first deleted it.
+
+Closed on 2026-12-07: the `.git/` exclusion is dropped, so Checkov reads the
+workflows, and the acknowledgement is restored and matches its finding.
+
+*Closing tests:* test_no_excluded_directory_hides_a_workflow_from_checkov in
+tests/test_checkov_reads_the_workflows.py.
+
+*Mutation:* the test was committed first (3649f50) and failed before the fix.
+
 ## Disposition
 
-**Every entry is closed.** On 2026-12-06 the operator reopened the stopped project for its open defects only ("fix the open defects"). D256 closed: the scorer sums with `math.fsum`, so one corpus row reads 3.4 on Python 3.11 and 3.12 alike, where 3.11 read 3.3. D253 closed: a calibration row measured off the tag carries the `+dev` label. D252 closed: the unpaired-hotspot characterization now reaches its cap, and a test holds it there.
+**Every entry is closed.** D257 closed on 2026-12-07: an exclusion for `.git/` also hid `.github/` from Checkov, so no workflow was scanned. On 2026-12-06 the operator reopened the stopped project for its open defects only ("fix the open defects"). D256 closed: the scorer sums with `math.fsum`, so one corpus row reads 3.4 on Python 3.11 and 3.12 alike, where 3.11 read 3.3. D253 closed: a calibration row measured off the tag carries the `+dev` label. D252 closed: the unpaired-hotspot characterization now reaches its cap, and a test holds it there.
 
 D254 and D255 closed on 2026-12-05, before the JavaScript reader merged: an unclosed regex stalled the audit for minutes, and re-bound names, template reads and braces in substitution strings made stated expectations look computed.
 

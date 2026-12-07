@@ -62,6 +62,20 @@ def test_the_readme_action_example_pins_the_shipped_version() -> None:
         "reader copying it installs an older release"
     )
 
+def _calibration_corpus() -> dict:
+    import json
+
+    return json.loads(
+        (ROOT / "tools" / "calibration" / "corpus.json").read_text(encoding="utf-8")
+    )
+
+
+def _spelled(names) -> set[str]:
+    """Language names as a reader writes them: `cpp` is C++, `csharp` is C#."""
+    spelled = {"cpp": "c++", "csharp": "c#"}
+    return {spelled.get(name.lower(), name.lower()) for name in names}
+
+
 def test_the_report_names_the_corpus_its_anchor_is_drawn_from() -> None:
     """Every multiple is against a corpus; the report must say which one.
 
@@ -85,17 +99,12 @@ def test_the_report_names_the_corpus_its_anchor_is_drawn_from() -> None:
     are stated in `docs/standard.md`, and the note travels in every report
     so they reach the person reading the number.
     """
-    import json
     from pathlib import Path as _Path
 
     from maintainability_audit.config import load_config
     from maintainability_audit.report import build_report
 
-    corpus = json.loads(
-        (ROOT / "tools" / "calibration" / "corpus.json").read_text(encoding="utf-8")
-    )
-    languages = {(repo.get("language") or "").lower() for repo in corpus["repos"]}
-
+    corpus = _calibration_corpus()
     report = build_report(_Path("."), load_config("maintainability-agent.json"))
     reference = report["score"]["reference"]
 
@@ -104,10 +113,8 @@ def test_the_report_names_the_corpus_its_anchor_is_drawn_from() -> None:
     # the corpus was extended and told nobody *what* to say instead. Holding
     # the disclosure to the file it describes means the report cannot name a
     # language the corpus lacks, or omit one it holds, in either direction.
-    spelled = {"cpp": "c++", "csharp": "c#"}
-    disclosed = {spelled.get(name, name) for name in
-                 (value.lower() for value in reference["corpus_languages"])}
-    held = {spelled.get(name, name) for name in languages}
+    disclosed = _spelled(reference["corpus_languages"])
+    held = _spelled(repo.get("language") or "" for repo in corpus["repos"])
     assert disclosed == held, (
         f"score.reference names {sorted(disclosed)} but the corpus holds "
         f"{sorted(held)}; the disclosure travels with every number and must "

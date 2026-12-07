@@ -12,14 +12,15 @@ configuration accepts.
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
 
-from maintainability_audit._adapters import Exclusions, Extraction, ours_only_extraction
+from maintainability_audit._adapters import Exclusions, Extraction
+from maintainability_audit._analysis import _ours_only_extraction as ours_only_extraction
 from maintainability_audit._metric_adapters import expand_files
 from maintainability_audit._metrics_types import Finding, Measurement
+from maintainability_audit._runner import locate, run
 from maintainability_audit._tool_adapters import adapter_for
 
 #: One spelling of each kind, and the file it excludes.
@@ -35,10 +36,11 @@ KEPT = ("src/app.py", "src/generated_by_hand.py", "migrations_tool.py")
 
 
 def _tree(root: Path) -> Path:
-    for rel in (*SPELLINGS.values(), *KEPT):
+    # Each file differs: lizard reads identical files once.
+    for number, rel in enumerate((*SPELLINGS.values(), *KEPT)):
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("def f(a):\n    return a\n", encoding="utf-8")
+        path.write_text(f"def f{number}(a):\n    return a + {number}\n", encoding="utf-8")
     return root
 
 
@@ -111,15 +113,13 @@ def test_lizard_is_told_each_exclusion_separately(tmp_path: Path) -> None:
     assert argv.count("--exclude") >= 3
 
 
-@pytest.mark.skipif(shutil.which("lizard") is None, reason="lizard is not installed here")
+@pytest.mark.skipif(locate("lizard") is None, reason="lizard is not installed here")
 def test_lizard_itself_skips_the_excluded_files(tmp_path: Path) -> None:
-    from maintainability_audit._runner import run
-
     root = _tree(tmp_path / "repo")
     adapter = adapter_for("lizard")
     excludes = Exclusions(("migrations/", "src/gen/", "*_pb2.py"))
 
-    read = adapter.parse(run(adapter.invocation(root, excludes=excludes)))
+    read = adapter.parse(run("lizard", adapter.invocation(root, excludes=excludes)))
 
     paths = {Path(m.path).relative_to(root).as_posix() for m in read.measurements}
     assert paths, f"lizard read nothing: {read.parse_error}"

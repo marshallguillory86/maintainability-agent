@@ -59,16 +59,34 @@ _SUPPRESSION = tuple(
 )
 
 
+_STRING_OR_COMMENT = re.compile(
+    r'"(?:\\.|[^"\\])*"|' + r"'(?:\\.|[^'\\])*'|#|//|/\*")
+
+
+def _in_a_string(text: str, start: int) -> bool:
+    """Whether `start` sits inside a string that opens and closes on this line (D260).
+
+    A comment ends the reading, so an apostrophe in prose opens nothing, and
+    a quote that never closes is not a string.
+    """
+    for span in _STRING_OR_COMMENT.finditer(text):
+        if span.start() > start or span.group()[0] not in "\"'":
+            return False
+        if span.start() < start < span.end():
+            return True
+    return False
+
+
 def _is_quoted(text: str, start: int) -> bool:
     """Whether the marker at `start` is being *mentioned* rather than used.
 
-    A directive is never immediately preceded by a quote or a backtick,
-    and never sits inside an open backtick span. Prose about directives
+    A directive never sits inside a string, is never immediately preceded
+    by a quote or a backtick, and never sits inside an open backtick span. Prose about directives
     does both constantly — this file's own comments do it, and so does
     the docstring that says a marker in a docstring is not a suppression.
     """
     prefix = text[:start]
-    if prefix[-1:] in {"`", "'", '"'}:
+    if prefix[-1:] in {"`", "'", '"'} or _in_a_string(text, start):
         return True
     return prefix.count("`") % 2 == 1
 
@@ -96,8 +114,7 @@ def markers_in(text: str) -> str | None:
     rule demonstrating itself, and the reason the sentence stays abstract.
     """
     for pattern, label in _SUPPRESSION:
-        match = pattern.search(text)
-        if match and not _is_quoted(text, match.start()):
+        if any(not _is_quoted(text, match.start()) for match in pattern.finditer(text)):
             return label
     return None
 
@@ -164,7 +181,8 @@ def _line_finding(path: str, number: int, text: str) -> dict[str, Any] | None:
     if markers_in(text):
         return {"path": path, "line": number, "kind": "skipped or suppressed test", "text": code}
     kind = next((name for name, patterns in _SHAPES
-                 if any(pattern.search(code) for pattern in patterns)), None)
+                 if any(not _in_a_string(code, match.start())
+                        for pattern in patterns for match in pattern.finditer(code))), None)
     return None if kind is None else {"path": path, "line": number, "kind": kind, "text": code}
 
 

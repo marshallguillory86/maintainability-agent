@@ -101,6 +101,7 @@ flowchart TB
     similarity["similarity"]
     history["history"]
     _adapters["_adapters"]
+    _analyzer_scope["_analyzer_scope"]
     _generic["_generic"]
     _metric_adapters["_metric_adapters"]
     _ratio_adapters["_ratio_adapters"]

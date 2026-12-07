@@ -82,7 +82,8 @@ class JscpdAdapter(BaseAdapter):
             if exclude.endswith("/"):
                 patterns.append(f"**/{exclude.rstrip('/')}/**")
             else:
-                patterns.extend((exclude, f"**/{exclude}"))
+                # The last also covers a directory named without its slash.
+                patterns.extend((exclude, f"**/{exclude}", f"**/{exclude}/**"))
         # Root-anchored, with no `**/` prefix: a classified tree is one
         # place, not a name to hunt for.
         for tree in getattr(excludes, "trees", ()):

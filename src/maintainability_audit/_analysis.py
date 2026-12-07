@@ -27,13 +27,13 @@ from typing import Any
 from ._adapters import (
     Exclusions,
     Extraction,
-    apply_staleness,
     exclusions_for,
     measurements_only,
     set_tool_acquisition,
 )
-from ._adapters import ours_only as ours_only  # noqa: PLC0414 - re-export
-from ._adapters import ours_only_extraction as _ours_only_extraction
+from ._analyzer_scope import apply_staleness
+from ._analyzer_scope import ours_only as ours_only  # noqa: PLC0414 - re-export
+from ._analyzer_scope import ours_only_extraction as _ours_only_extraction
 from ._built_ins import BUILT_IN_SOURCES
 from ._catalog import CONCERNS, PolicyError, concepts_for, resolve_pool, settings_from
 from ._discovery import CATALOG_LANGUAGE, discover

@@ -6,13 +6,13 @@ find it. That is the shape this project treats as a defect when other
 people do it — `_conformance.SUPPRESSION_MARKERS` counts `NOSONAR` as
 silencing a finding — so the same act needs the same visibility.
 
-Running it here buys three things a dashboard click does not:
+Running it buys what a dashboard click does not: the justification is
+**required**, not optional, and is posted *before* the transition, so an
+issue is never resolved with no reason attached.
 
-* the justification is **required**, not optional, and is posted *before*
-  the transition, so an issue is never resolved with no reason attached;
-* the whole act lands in a CI run, with who dispatched it and what they
-  wrote, rather than in a SaaS audit log nobody reads;
-* the token stays a repository secret and is never pasted anywhere.
+The maintainer runs it locally, with the token in the environment. It was a
+workflow started by hand until D258: text typed into the run form reached a
+job holding the token.
 
 It refuses more than it does. A transition it does not recognise, a
 comment shorter than a sentence, or an issue that is already resolved all
@@ -133,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
 
     token = os.environ.get("SONAR_TOKEN", "")
     if not token:
-        raise SystemExit("SONAR_TOKEN is not set; this runs in CI where it is a secret")
+        raise SystemExit("SONAR_TOKEN is not set; export it before running this")
     if len(args.comment.strip()) < MIN_COMMENT:
         raise SystemExit(
             f"the comment is {len(args.comment.strip())} characters. A "

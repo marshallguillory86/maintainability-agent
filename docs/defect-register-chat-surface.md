@@ -9537,9 +9537,28 @@ tests/test_checkov_reads_the_workflows.py.
 
 *Mutation:* the test was committed first (3649f50) and failed before the fix.
 
+### D258 — Closed: a manual workflow took typed input beside a secret (High)
+
+Found on 2026-12-07 by Checkov (CKV_GHA_7), once D257 let it read the
+workflows; it had been acknowledged until then, and the operator ordered it
+fixed. `sonar-resolve.yml` took four inputs when started by hand and passed them
+to a job holding `SONAR_TOKEN`. They went through environment variables, so no
+injection is known, but nothing needs the inputs: the workflow last ran on
+2026-09-07, and the script behind it runs locally.
+
+Closed on 2026-12-07: the workflow and its acknowledgement are removed, and no
+workflow may declare inputs.
+
+*Closing tests:* test_no_workflow_declares_dispatch_inputs and
+test_the_dispatch_input_rule_is_not_acknowledged_away in
+tests/test_no_workflow_takes_typed_input.py.
+
+*Mutation:* the tests were committed first (d6c5bd8) and both failed before the
+fix.
+
 ## Disposition
 
-**Every entry is closed.** D257 closed on 2026-12-07: an exclusion for `.git/` also hid `.github/` from Checkov, so no workflow was scanned. On 2026-12-06 the operator reopened the stopped project for its open defects only ("fix the open defects"). D256 closed: the scorer sums with `math.fsum`, so one corpus row reads 3.4 on Python 3.11 and 3.12 alike, where 3.11 read 3.3. D253 closed: a calibration row measured off the tag carries the `+dev` label. D252 closed: the unpaired-hotspot characterization now reaches its cap, and a test holds it there.
+**Every entry is closed.** D258 closed on 2026-12-07: the one workflow that took typed input, beside a secret, is removed. D257 closed on 2026-12-07: an exclusion for `.git/` also hid `.github/` from Checkov, so no workflow was scanned. On 2026-12-06 the operator reopened the stopped project for its open defects only ("fix the open defects"). D256 closed: the scorer sums with `math.fsum`, so one corpus row reads 3.4 on Python 3.11 and 3.12 alike, where 3.11 read 3.3. D253 closed: a calibration row measured off the tag carries the `+dev` label. D252 closed: the unpaired-hotspot characterization now reaches its cap, and a test holds it there.
 
 D254 and D255 closed on 2026-12-05, before the JavaScript reader merged: an unclosed regex stalled the audit for minutes, and re-bound names, template reads and braces in substitution strings made stated expectations look computed.
 

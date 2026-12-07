@@ -59,7 +59,9 @@ _SUPPRESSION = tuple(
 )
 
 
+#: A JavaScript regex literal first, so a quote inside one opens no string.
 _STRING_OR_COMMENT = re.compile(
+    r"(?<=[=(,:!&|?{;\s])/(?![/*\s])(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\[])+/|"
     r'"(?:\\.|[^"\\])*"|' + r"'(?:\\.|[^'\\])*'|#|//|/\*")
 
 
@@ -70,9 +72,9 @@ def _in_a_string(text: str, start: int) -> bool:
     a quote that never closes is not a string.
     """
     for span in _STRING_OR_COMMENT.finditer(text):
-        if span.start() > start or span.group()[0] not in "\"'":
+        if span.start() > start or span.group() in {"#", "//", "/*"}:
             return False
-        if span.start() < start < span.end():
+        if span.group()[0] in "\"'" and start < span.end():
             return True
     return False
 

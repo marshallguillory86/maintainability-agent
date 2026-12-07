@@ -53,13 +53,21 @@ def _relative_path(path: str, root: Path) -> str:
         return path.replace("\\", "/")
 
 
+def _reported_path(path: str, root: Path) -> str:
+    """The reported path below the root as written, so a symlink is judged by its own name."""
+    for base in (root, root.resolve()):
+        if Path(path).is_relative_to(base):
+            return Path(path).relative_to(base).as_posix()
+    return _relative_path(path, root)
+
+
 def _operator_keeps(path: str, root: Path, patterns: list[str]) -> bool:
     """Whether the operator's exclusions leave this reported path in (D259).
 
     A whole-tree rate names no path, and a path outside the tree cannot be
     matched against patterns about it, so both are kept.
     """
-    relative = _relative_path(path, root) if path else ""
+    relative = _reported_path(path, root) if path else ""
     if not relative or Path(relative).is_absolute():
         return True
     return not is_excluded(relative.removeprefix("./"), patterns)

@@ -26,6 +26,11 @@
     "fetches_remote_urls": "`tools/sonar_resolve.py` calls the SonarCloud API to record a justification against an issue. The host is a module constant, never taken from input.",
     "uses_nondeterministic_randomness": "`tools/calibration/sampling_error.py` bootstraps the sampling distribution of the calibration fit. It is `random.Random(seed)` — seeded so the study reproduces — and it decides nothing at audit time."
   },
+  "scanners": {
+    "osv_scanner": {
+      "extra_args": ["-L", "requirements.txt:constraints/analyzers.txt"]
+    }
+  },
   "gates": {
     "fail_on_severity": ["critical", "high"],
     "fail_on_category": ["secrets"],

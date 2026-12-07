@@ -310,13 +310,15 @@ jobs:
         # the last install wins and semgrep fails at start-up, which every
         # main run recorded as `semgrep.tool_error`. `$GITHUB_PATH` entries
         # are prepended, so these shadow the copy njsscan pulls in.
+        # `pysemgrep` too: the `semgrep` launcher hands SARIF output to it by
+        # PATH lookup, and njsscan's copy exits 1 and writes nothing.
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
         run: |
           python3 -m venv /tmp/sca-floor
           /tmp/sca-floor/bin/python -m pip install --disable-pip-version-check \
             'semgrep==1.172.0' 'checkov==3.4.14'
           mkdir -p /tmp/sca-floor-bin
-          ln -s /tmp/sca-floor/bin/semgrep /tmp/sca-floor/bin/checkov /tmp/sca-floor-bin/
+          ln -s /tmp/sca-floor/bin/semgrep /tmp/sca-floor/bin/pysemgrep /tmp/sca-floor/bin/checkov /tmp/sca-floor-bin/
           echo /tmp/sca-floor-bin >> "$GITHUB_PATH"
 
       - name: Install the pinned analyzer pool
@@ -476,8 +478,7 @@ jobs:
     name: SonarQube Cloud scan (advisory)
     needs: verify
     if: >
-      always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

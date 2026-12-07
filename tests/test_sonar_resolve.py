@@ -1,8 +1,7 @@
 """The resolver reaches the finding it is asked about.
 
-`sonar-resolve.yml` exists so a dismissal is auditable: a justification
-posted before the transition, in a run log, with a name attached. The
-script behind it could not reach a finding raised on a **pull request**,
+`tools/sonar_resolve.py` exists so a dismissal is auditable: a justification
+posted before the transition, with a name attached. It could not reach a finding raised on a **pull request**,
 because `api/issues/search` without `pullRequest` searches the branch and
 returns nothing — reported as "no issue …; check the key", which reads
 as a wrong key rather than a missing parameter.

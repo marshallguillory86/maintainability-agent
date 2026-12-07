@@ -12,6 +12,12 @@ stands, read the [README](README.md); if you want what is coming, the
 
 ## Unreleased
 
+- **No workflow takes typed input (D258).** The manual workflow that resolved
+  SonarCloud findings passed typed text to a job holding a secret, which
+  Checkov rates high (CKV_GHA_7). The workflow and its acknowledgement are
+  removed; `tools/sonar_resolve.py` does the same job locally. Nothing in the
+  package changed.
+
 ## 5.3.2 - 2026-12-06
 
 Maintenance only: no score, report field or command changed.

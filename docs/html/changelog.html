@@ -561,6 +561,13 @@ track record, not an apology. If you want the short version of where the product
 stands, read the <a href="readme.html">README</a>; if you want what is coming, the
 <a href="roadmap.html">roadmap</a>. Neither requires this file.</p>
 <h2 id="unreleased">Unreleased</h2>
+<ul>
+<li><strong>No workflow takes typed input (D258).</strong> The manual workflow that resolved
+  SonarCloud findings passed typed text to a job holding a secret, which
+  Checkov rates high (CKV_GHA_7). The workflow and its acknowledgement are
+  removed; <code>tools/sonar_resolve.py</code> does the same job locally. Nothing in the
+  package changed.</li>
+</ul>
 <h2 id="532-2026-12-06">5.3.2 - 2026-12-06</h2>
 <p>Maintenance only: no score, report field or command changed.</p>
 <ul>

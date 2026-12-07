@@ -539,15 +539,12 @@ defects — see <a href="product-intent.html#what-counts-as-a-defect-and-what-do
 Restyling this codebase to raise its own grade is explicitly not work: a tool
 that games its own metric has broken the only promise that matters.</p>
 <h2 id="platform-support">Platform support</h2>
-<p><strong>POSIX. Windows is not claimed, for a measured reason.</strong> A <code>windows-latest</code> probe
-found most failures in three POSIX-only calls: <code>os.fchmod</code>, <code>os.O_DIRECTORY</code> and
-<code>os.O_NONBLOCK</code>. The third arrived with the one-handle operator read (D130/D131)
-and is now the dominant failure in the probe, which is why the count moved. The
-bounded, symlink-refusing write works through a <em>file descriptor</em>, so a validated
-path cannot be swapped for a symlink before the write lands — Windows has no
-equivalent and the portable rewrite is the hole. <strong>An unsupported platform never
-buys green by weakening the supported ones.</strong> Windows is not run in CI at all
-(Decision 18); a Windows user who hits a problem can open an issue or a pull request.</p>
+<p><strong>POSIX. Windows is not claimed.</strong> The bounded, symlink-refusing reads and
+writes work through file descriptors (<code>os.fchmod</code>, <code>os.O_DIRECTORY</code>,
+<code>os.O_NONBLOCK</code>), which Windows has no equivalent for, and an unsupported
+platform never buys green by weakening the supported ones. Windows is not run
+in CI (Decision 18); a Windows user who hits a problem can open an issue or a
+pull request.</p>
 <h2 id="invokable-skill-slash-command">Invokable skill / slash command</h2>
 <p>This repo ships a portable skill under
 <a href="../../skills/maintainability-agent"><code>skills/maintainability-agent/</code></a>, so
@@ -585,22 +582,15 @@ promises, and what it must never claim) · <a href="architecture.html">Architect
 (why AI-specific: volume, not pathology) · <a href="decisions.html">Decision register</a>
 including <a href="adr-001-evidence-and-verification.html">ADR 001</a> (evidence and
 verification).</p>
-<p><strong>Reference</strong> — <a href="standard.html">Maintainability standard</a> ·
-<a href="studies.html">Studies and measured results</a> ·
-<a href="report-contract.html">Report contract</a> · <a href="cli.html">CLI reference</a> ·
-<a href="config-schema.html">Config schema</a> ·
-<a href="language-support.html">Language support</a> ·
-<a href="adapters.html">Analyzer adapters</a> ·
-<a href="ide-agent-integration.html">IDE and agent integration</a> ·
-<a href="help.html">Chat workflow help</a> ·
-<a href="pr-and-baseline-workflows.html">PR and baseline workflows</a> ·
-<a href="roadmap.html">Roadmap</a> · <a href="changelog.html">Changelog</a>.</p>
+<p><strong>Reference</strong> — <a href="standard.html">Maintainability standard</a> · <a href="studies.html">Studies and measured results</a> ·
+<a href="report-contract.html">Report contract</a> · <a href="cli.html">CLI reference</a> · <a href="config-schema.html">Config schema</a> ·
+<a href="language-support.html">Language support</a> · <a href="adapters.html">Analyzer adapters</a> ·
+<a href="ide-agent-integration.html">IDE and agent integration</a> · <a href="help.html">Chat workflow help</a> ·
+<a href="pr-and-baseline-workflows.html">PR and baseline workflows</a> · <a href="roadmap.html">Roadmap</a> · <a href="changelog.html">Changelog</a>.</p>
 <h2 id="running-tests">Running tests</h2>
-<pre><code class="language-bash">PYTHONPATH=src python3 -m pytest
-</code></pre>
-<p>The full local verification that matches CI — ruff, pip-audit, the 92% coverage
-gate, and the self-audit — is in
-<a href="contributing.html#local-verification">CONTRIBUTING.md</a>.</p>
+<p><code>PYTHONPATH=src python3 -m pytest</code> runs the suite. The full local verification
+that matches CI — ruff, pip-audit, the 92% coverage gate, and the self-audit —
+is in <a href="contributing.html#local-verification">CONTRIBUTING.md</a>.</p>
 <h2 id="get-in-touch">Get in touch</h2>
 <ul>
 <li><strong>Bugs / features / questions</strong> — open a <a href="https://github.com/marshallguillory86/maintainability-agent/issues/new">GitHub Issue</a>.</li>
@@ -610,10 +600,9 @@ gate, and the self-audit — is in
 <h2 id="support-this-work">Support this work</h2>
 <p>This is a single-maintainer, MIT-licensed project — free to use, and built on a
 lot of unpaid hours. If it saves you or your team time, please consider
-sponsoring its continued development:</p>
-<p><strong>❤️ <a href="https://github.com/sponsors/marshallguillory86">Sponsor on GitHub</a></strong></p>
-<p>Sponsorship is optional and never gates a feature, a fix, or support — the whole
-tool stays free and open. It just helps keep the work going.</p>
+sponsoring its continued development: <strong>❤️ <a href="https://github.com/sponsors/marshallguillory86">Sponsor on GitHub</a></strong>.
+Sponsorship is optional and never gates a feature, a fix, or support — the whole
+tool stays free and open.</p>
 <h2 id="acknowledgements">Acknowledgements</h2>
 <ul>
 <li><strong>Miles Parker</strong> — identified the friction-signal gap: that the "this keeps

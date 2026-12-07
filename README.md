@@ -495,15 +495,12 @@ that games its own metric has broken the only promise that matters.
 
 ## Platform support
 
-**POSIX. Windows is not claimed, for a measured reason.** A `windows-latest` probe
-found most failures in three POSIX-only calls: `os.fchmod`, `os.O_DIRECTORY` and
-`os.O_NONBLOCK`. The third arrived with the one-handle operator read (D130/D131)
-and is now the dominant failure in the probe, which is why the count moved. The
-bounded, symlink-refusing write works through a *file descriptor*, so a validated
-path cannot be swapped for a symlink before the write lands — Windows has no
-equivalent and the portable rewrite is the hole. **An unsupported platform never
-buys green by weakening the supported ones.** Windows is not run in CI at all
-(Decision 18); a Windows user who hits a problem can open an issue or a pull request.
+**POSIX. Windows is not claimed.** The bounded, symlink-refusing reads and
+writes work through file descriptors (`os.fchmod`, `os.O_DIRECTORY`,
+`os.O_NONBLOCK`), which Windows has no equivalent for, and an unsupported
+platform never buys green by weakening the supported ones. Windows is not run
+in CI (Decision 18); a Windows user who hits a problem can open an issue or a
+pull request.
 
 ## Invokable skill / slash command
 
@@ -555,26 +552,17 @@ promises, and what it must never claim) · [Architecture](docs/architecture.md)
 including [ADR 001](docs/adr-001-evidence-and-verification.md) (evidence and
 verification).
 
-**Reference** — [Maintainability standard](docs/standard.md) ·
-[Studies and measured results](docs/studies.md) ·
-[Report contract](docs/report-contract.md) · [CLI reference](docs/cli.md) ·
-[Config schema](docs/config-schema.md) ·
-[Language support](docs/language-support.md) ·
-[Analyzer adapters](docs/adapters.md) ·
-[IDE and agent integration](docs/ide-agent-integration.md) ·
-[Chat workflow help](docs/help/README.md) ·
-[PR and baseline workflows](docs/pr-and-baseline-workflows.md) ·
-[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md).
+**Reference** — [Maintainability standard](docs/standard.md) · [Studies and measured results](docs/studies.md) ·
+[Report contract](docs/report-contract.md) · [CLI reference](docs/cli.md) · [Config schema](docs/config-schema.md) ·
+[Language support](docs/language-support.md) · [Analyzer adapters](docs/adapters.md) ·
+[IDE and agent integration](docs/ide-agent-integration.md) · [Chat workflow help](docs/help/README.md) ·
+[PR and baseline workflows](docs/pr-and-baseline-workflows.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md).
 
 ## Running tests
 
-```bash
-PYTHONPATH=src python3 -m pytest
-```
-
-The full local verification that matches CI — ruff, pip-audit, the 92% coverage
-gate, and the self-audit — is in
-[CONTRIBUTING.md](CONTRIBUTING.md#local-verification).
+`PYTHONPATH=src python3 -m pytest` runs the suite. The full local verification
+that matches CI — ruff, pip-audit, the 92% coverage gate, and the self-audit —
+is in [CONTRIBUTING.md](CONTRIBUTING.md#local-verification).
 
 ## Get in touch
 
@@ -586,12 +574,9 @@ gate, and the self-audit — is in
 
 This is a single-maintainer, MIT-licensed project — free to use, and built on a
 lot of unpaid hours. If it saves you or your team time, please consider
-sponsoring its continued development:
-
-**❤️ [Sponsor on GitHub](https://github.com/sponsors/marshallguillory86)**
-
+sponsoring its continued development: **❤️ [Sponsor on GitHub](https://github.com/sponsors/marshallguillory86)**.
 Sponsorship is optional and never gates a feature, a fix, or support — the whole
-tool stays free and open. It just helps keep the work going.
+tool stays free and open.
 
 ## Acknowledgements
 

@@ -119,6 +119,8 @@ are choices this tool will not make on your behalf.
 
 ## Executive summary
 
+https://github.com/user-attachments/assets/f1c20f83-a2b8-43e5-9579-72f190a84ed0
+
 Agents write code faster than anyone can review it. Not measurably *worse*
 code — this project tested that claim about itself and retracted it — just
 **more**, arriving faster than trust can accumulate. Linters and quality

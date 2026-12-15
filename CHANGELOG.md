@@ -12,6 +12,9 @@ stands, read the [README](README.md); if you want what is coming, the
 
 ## Unreleased
 
+- The README's executive summary opens with a six-second video, which plays on
+  GitHub. Elsewhere, such as PyPI, the video's address is shown.
+
 ## 5.3.3 - 2026-12-07
 
 Defects only.

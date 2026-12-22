@@ -490,10 +490,10 @@ def tracked_state(root: Path) -> dict[str, str] | None:
     except GitCommandFailed:
         return None
     state: dict[str, str] = {}
-    for block in diff.split("\ndiff --git "):
+    for block in ("\n" + diff).removesuffix("\n").split("\ndiff --git "):
         if not block.strip():
             continue
-        header = block.split("\n", 1)[0].removeprefix("diff --git ")
+        header = block.split("\n", 1)[0]
         name = header.split(" b/", 1)[-1]
         state[name] = hashlib.sha256(block.encode("utf-8", "replace")).hexdigest()
     return state

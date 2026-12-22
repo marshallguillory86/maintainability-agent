@@ -19,6 +19,45 @@ from ._metrics_types import KNOWN_SOURCE_SUFFIXES
 from ._walk import normalize_source_path
 from .metrics import is_excluded
 
+# Inputs outside the built-in source inventory. Keep them local to each tool.
+_EXTRA_INPUTS = {
+    "ruff": {".ipynb": "python", ".pyw": "python", ".md": "markdown",
+             "pyproject.toml": "toml", "ruff.toml": "toml", ".ruff.toml": "toml"},
+    "fortitude": dict.fromkeys((".f18", ".F18", ".f23", ".F23"), "fortran"),
+    "lizard": {".f70": "fortran", ".fpp": "fortran", ".es": "erlang",
+               ".escript": "erlang", ".gd": "gdscript", ".sol": "solidity",
+               ".ttcn": "ttcn", ".ttcnpp": "ttcn", ".st": "st",
+               **dict.fromkeys((".pks", ".pkb", ".pls", ".plb", ".pck"), "sql")},
+    "jscpd": {".md": "markdown", ".json": "json", ".css": "css", ".html": "html",
+              ".xml": "xml", ".yaml": "yaml", ".yml": "yaml", ".toml": "toml"},
+}
+
+
+def _input_language(path: Path, slug: str, reads: tuple[str, ...]) -> str | None:
+    extras = _EXTRA_INPUTS.get(slug, {})
+    suffix = path.suffix.lower() if slug == "lizard" else path.suffix
+    extra = extras.get(path.name) or extras.get(suffix)
+    if extra:
+        return extra
+    language = CATALOG_LANGUAGE.get(KNOWN_SOURCE_SUFFIXES.get(suffix, ""))
+    return language if not reads or language in reads else None
+
+
+def changed_languages(slug: str, reads: tuple[str, ...], paths: set[str]) -> tuple[str, ...]:
+    return tuple(sorted({language for name in paths
+                         if (language := _input_language(Path(name), slug, reads))}))
+
+
+def selection_inventory(inventory: Any, paths: set[str] | None) -> Any:
+    if paths is None:
+        return inventory
+    # Deleted files and tool-specific inputs can be absent from discovery.
+    touched = set(changed_languages("", (), paths))
+    for slug in _EXTRA_INPUTS:
+        touched.update(changed_languages(slug, (), paths))
+    names = {name: 0 for name, slug in CATALOG_LANGUAGE.items() if slug in touched}
+    return replace(inventory, languages=names | inventory.languages)
+
 
 def changed_targets(
     root: Path, adapter: Any, reads: tuple[str, ...], excludes: Sequence[str],
@@ -27,19 +66,19 @@ def changed_targets(
     """None keeps the normal invocation. An empty tuple skips the tool."""
     if only_paths is None:
         return None
-    suffixes = tuple(
-        suffix for suffix, language in KNOWN_SOURCE_SUFFIXES.items()
-        if not reads or CATALOG_LANGUAGE.get(language) in reads
-    )
-    changed = {name for name in only_paths if Path(name).suffix in suffixes}
-    if not changed:
-        return ()
+    changed = {name for name in only_paths if _input_language(Path(name), adapter.slug, reads)}
     if adapter.reads_whole_tree:
         return None if _has_change(changed, excludes) else ()
     base = root.resolve()
     files = adapter.target_files(base, excludes)
     if files is None:
+        if not changed:
+            return ()
+        suffixes = tuple({Path(name).suffix for name in changed})
         files = expand_files(base, excludes, suffixes)
+    else:
+        # The adapter already chose the files for a full run.
+        changed = only_paths
     return tuple(path for path in files if Path(path).relative_to(base).as_posix() in changed)
 
 

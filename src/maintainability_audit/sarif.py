@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from ._display_caps import complete
+from ._generic import sarif_path
 from ._hotspots import hotspot_measure, hotspot_name
 from .config import PROJECT_URL, PathNotAllowed, read_operator_file
 
@@ -209,7 +210,7 @@ def read_sarif_inputs(paths: list[str] | None) -> list[dict[str, Any]]:
                         "rule_id": result.get("ruleId", "unknown"),
                         "level": result.get("level", "warning"),
                         "message": result.get("message", {}).get("text", ""),
-                        "path": artifact.get("uri", ""),
+                        "path": sarif_path(artifact.get("uri", "")),
                         "line": region.get("startLine", 1),
                     }
                 )

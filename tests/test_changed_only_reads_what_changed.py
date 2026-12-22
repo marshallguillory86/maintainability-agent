@@ -17,7 +17,7 @@ import pytest
 
 from maintainability_audit import _analysis, _runner, _security_delegate
 from maintainability_audit._adapters import BaseAdapter, Extraction
-from maintainability_audit._generic import DECLARED, declared_adapter
+from maintainability_audit._generic import DECLARED, declared_adapter, sarif_path
 from maintainability_audit._metrics_types import Finding, Measurement
 from maintainability_audit._pipeline_results import add_pipeline_results
 from maintainability_audit._runner import Outcome, ToolResult
@@ -413,3 +413,16 @@ def test_a_declared_result_about_a_changed_file_is_kept_however_it_spells_the_pa
     add_pipeline_results(analysis, repo, {"analyzers": {"pipeline_results": [
         {"path": "out.sarif", "covers": ["style"]}]}})
     assert len(analysis.findings) == 1
+
+
+@pytest.mark.parametrize(("uri", "path"), [
+    ("src/C#/App.cs", "src/C#/App.cs"),
+    ("src/what?.py", "src/what?.py"),
+    ("src/a%20b.py", "src/a b.py"),
+    ("file:///repo/C%23/App.cs", "/repo/C#/App.cs"),
+    ("file://localhost/repo/a.py", "/repo/a.py"),
+    ("https://example.invalid/a%20b.py", "https://example.invalid/a%20b.py"),
+])
+def test_a_sarif_location_becomes_the_path_it_names(uri: str, path: str) -> None:
+    """Some tools write a raw `#` or `?` where the standard wants it escaped."""
+    assert sarif_path(uri) == path

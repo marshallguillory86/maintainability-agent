@@ -34,7 +34,7 @@ from ._adapters import (
     set_tool_acquisition,
     silent_failure,
 )
-from ._analyzer_scope import apply_staleness, changed_targets
+from ._analyzer_scope import apply_staleness, changed_languages, changed_targets, selection_inventory
 from ._analyzer_scope import ours_only as ours_only  # noqa: PLC0414 - re-export
 from ._analyzer_scope import ours_only_extraction as _ours_only_extraction
 from ._built_ins import BUILT_IN_SOURCES
@@ -314,12 +314,7 @@ def analyze(root: Path, config: dict[str, Any], probe: Probe | None = None,
     # marked inapplicable afterwards. A tool the inventory rules out is
     # never in the set that gets probed or spawned; it survives as
     # stated evidence instead.
-    selection = inventory
-    if only_paths is not None:
-        # A deletion can remove the last file of a language.
-        touched = {KNOWN_SOURCE_SUFFIXES[Path(p).suffix]: 0 for p in only_paths
-                   if Path(p).suffix in KNOWN_SOURCE_SUFFIXES}
-        selection = replace(inventory, languages=touched | inventory.languages)
+    selection = selection_inventory(inventory, only_paths)
     runnable, deselected = select_runnable(
         pool, root, selection, excludes,
         class_dirs=tuple(settings.get("class_dirs") or ()))
@@ -332,6 +327,11 @@ def analyze(root: Path, config: dict[str, Any], probe: Probe | None = None,
         analysis.coverage.append(_cover_one(
             selected, root, probe, timeout, analysis, excludes, inventory))
 
+    if only_paths is not None:
+        analysis.coverage = [
+            replace(row, languages=changed_languages(row.slug, row.languages, only_paths))
+            for row in analysis.coverage
+        ]
     analysis.coverage.extend(built_in_coverage())
     analysis.coverage.sort(key=lambda item: (item.tier != "built-in", item.slug))
     return analysis

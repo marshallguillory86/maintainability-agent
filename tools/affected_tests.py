@@ -147,24 +147,44 @@ def _listing(call: ast.Call, constants: dict[str, str]) -> str:
     return ""
 
 
-def _references(nodes: list[ast.AST]) -> set[str]:
+def _bare_path(call: ast.Call) -> str:
+    if not isinstance(call.func, ast.Name) or call.func.id not in ("Path", "open"):
+        return ""
+    if not call.args or (call.func.id == "Path" and len(call.args) != 1):
+        return ""
+    arg = call.args[0]
+    return arg.value if isinstance(arg, ast.Constant) and isinstance(arg.value, str) else ""
+
+
+def _path_constants(nodes: list[ast.AST]) -> dict[str, str]:
     constants: dict[str, str] = {}
     for node in nodes:
         if isinstance(node, ast.Assign):
             for target in node.targets:
                 if isinstance(target, ast.Name) and (path := _path(node.value, constants)):
                     constants[target.id] = path
+    return constants
+
+
+def _references(nodes: list[ast.AST]) -> set[str]:
+    constants = _path_constants(nodes)
     paths = set()
     for node in nodes:
         if isinstance(node, ast.Call):
-            pattern = _listing(node, constants)
+            pattern = _listing(node, constants) or _bare_path(node)
             if pattern:
                 paths.add(pattern)
         elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
             path = _path(node, constants)
-            if "/" in path:
+            if "/" in path or _from_root(node.left):
                 paths.add(path)
     return paths
+
+
+def _from_root(node: ast.AST) -> bool:
+    if isinstance(node, ast.Name):
+        return node.id.lower() in {"root", "repo_root", "project_root"}
+    return any(isinstance(part, ast.Name) and part.id == "__file__" for part in ast.walk(node))
 
 
 class _Index:
@@ -214,7 +234,8 @@ class _Index:
         while level:
             tests, level = self._level(level, seen)
             if direct:
-                tests.update(self._fixture_tests(seed))
+                for rel in seen:
+                    tests.update(self._fixture_tests(rel))
                 direct = False
             if tests:
                 return tests
@@ -255,7 +276,9 @@ class _Index:
 
 
 def _names_document(text: str, rel: str) -> bool:
-    if "/" in rel and rel in text:
+    if "/" not in rel:
+        return False
+    if rel in text:
         return True
     name = Path(rel).name
     return "__file__" in text and (f'"{name}"' in text or f"'{name}'" in text)

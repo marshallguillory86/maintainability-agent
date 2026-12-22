@@ -21,10 +21,10 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from ._analysis import Analysis, ToolCoverage
-from ._analyzer_scope import ours_only_extraction
+from ._analyzer_scope import changed_languages, ours_only_extraction
 from ._catalog import PolicyError, settings_from
 from ._discovery import CATALOG_LANGUAGE
-from ._generic import parse_sarif
+from ._generic import parse_sarif, sarif_path
 from ._metrics_types import KNOWN_SOURCE_SUFFIXES
 from ._runner import Outcome
 from .config import PathNotAllowed, read_operator_file, repository_path
@@ -74,6 +74,8 @@ def _read_one(root: Path, declared: dict[str, Any], only_paths: set[str] | None 
     if languages == NO_LANGUAGE:
         detail += ("; it names no source file and declares no languages, so it examines "
                    "nothing — add `languages` to its declaration")
+    elif only_paths is not None:
+        languages = changed_languages("", languages, only_paths) or NO_LANGUAGE
     tools = sorted({f.tool for f in findings}) or [_driver(payload) or named]
     return ToolCoverage(
         slug=", ".join(tools), outcome=Outcome.RAN.value, tier="pipeline", concepts=covers,
@@ -84,7 +86,7 @@ def _read_one(root: Path, declared: dict[str, Any], only_paths: set[str] | None 
 
 def _languages(payload: dict[str, Any], declared: Any) -> tuple[str, ...]:
     """Catalog languages of the source files the results and artifacts name."""
-    names = {KNOWN_SOURCE_SUFFIXES.get(PurePosixPath(uri).suffix.lower())
+    names = {KNOWN_SOURCE_SUFFIXES.get(PurePosixPath(sarif_path(uri)).suffix.lower())
              for uri in _uris(payload)} | set(declared)
     slugs = sorted({CATALOG_LANGUAGE[name] for name in names if name in CATALOG_LANGUAGE})
     return tuple(slugs) or NO_LANGUAGE

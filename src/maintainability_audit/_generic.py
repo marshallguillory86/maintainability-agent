@@ -23,6 +23,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 from ._adapters import BaseAdapter, Extraction
 from ._metrics_types import Finding
@@ -81,6 +82,17 @@ def _dig(payload: Any, dotted: str) -> Any:
     return payload
 
 
+def sarif_path(uri: str) -> str:
+    """Decode local locations once, leaving remote URIs alone.
+
+    Not split as a URL: a raw `#` or `?` in a path would cut it short.
+    """
+    for local in ("file://localhost/", "file:///", "file:/"):
+        if uri.startswith(local):
+            return "/" + unquote(uri.removeprefix(local))
+    return uri if "://" in uri else unquote(uri)
+
+
 def parse_sarif(text: str, slug: str, concern: str) -> Extraction:
     """SARIF 2.1.0 — the interchange format most modern analyzers speak.
 
@@ -98,7 +110,7 @@ def parse_sarif(text: str, slug: str, concern: str) -> Extraction:
             region = physical.get("region") or {}
             findings.append(Finding(
                 concept=concern,
-                path=(physical.get("artifactLocation") or {}).get("uri", ""),
+                path=sarif_path((physical.get("artifactLocation") or {}).get("uri", "")),
                 line=region.get("startLine"),
                 message=(result.get("message") or {}).get("text", ""),
                 tool=driver,

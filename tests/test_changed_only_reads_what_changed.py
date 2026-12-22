@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -18,13 +20,16 @@ import pytest
 from maintainability_audit import _analysis, _runner, _security_delegate
 from maintainability_audit._adapters import BaseAdapter, Extraction
 from maintainability_audit._generic import DECLARED, declared_adapter, sarif_path
+from maintainability_audit._metric_adapters import expand_files
 from maintainability_audit._metrics_types import Finding, Measurement
 from maintainability_audit._pipeline_results import add_pipeline_results
+from maintainability_audit._ratio_adapters import JscpdAdapter
 from maintainability_audit._runner import Outcome, ToolResult
 from maintainability_audit._selection import Selected
 from maintainability_audit._tool_adapters import ADAPTERS
 from maintainability_audit.cli import main
 from maintainability_audit.config import load_config
+from maintainability_audit.git_tools import changed_paths
 from maintainability_audit.report import build_report
 
 WAIT = 20  # seconds; only a deadlock reaches it
@@ -57,12 +62,19 @@ def repo(tmp_path: Path) -> Path:
 
 
 class _Tool(BaseAdapter):
-    """Reports one finding and one reading for every file, and one rate for the tree."""
+    """Reports one finding and one reading for every file, and one rate for the tree.
+
+    ``whole`` walks the tree itself; otherwise it is handed a file list, as
+    multimetric and pydocstyle are, in a full audit too.
+    """
 
     def __init__(self, root: Path, *, whole: bool) -> None:
         super().__init__(slug="fake", emits="both", executable="fake", concepts=("style",))
-        self.reads_whole_tree = whole
+        self._whole = whole
         self._root = root
+
+    def target_files(self, root: Path, excludes=()) -> tuple[str, ...] | None:
+        return None if self._whole else expand_files(root, excludes, (".py",))
 
     def _read(self, result: ToolResult) -> Extraction:
         paths = [str(self._root / name) for name in ("changed.py", "untouched.py")]
@@ -97,17 +109,19 @@ def _names(items) -> set[str]:
     return {Path(item.path).name for item in items}
 
 
-def test_a_tool_that_judges_one_file_at_a_time_is_handed_only_the_change(analyze_with, repo: Path) -> None:
+def test_a_tool_that_is_handed_a_file_list_is_handed_only_the_change(analyze_with, repo: Path) -> None:
     _, (argv,) = analyze_with(whole=False, only_paths={"changed.py"})
     assert str(repo / "changed.py") in argv
     assert str(repo) not in argv
     assert not any("untouched.py" in part for part in argv)
 
 
-def test_a_tool_that_needs_the_whole_tree_still_reads_it(analyze_with, repo: Path) -> None:
-    """Dead code and duplication are facts about every file, wherever the change is."""
-    _, (argv,) = analyze_with(whole=True, only_paths={"changed.py"})
-    assert str(repo) in argv
+def test_a_tool_that_finds_its_own_files_runs_exactly_as_in_a_full_audit(analyze_with, repo: Path) -> None:
+    """Its own excludes, file kinds and settings then hold, because nothing about the run differs."""
+    _, changed_only = analyze_with(whole=True, only_paths={"changed.py"})
+    _, full = analyze_with(whole=True, only_paths=None)
+    assert changed_only == full
+    assert str(repo) in full[0]
 
 
 @pytest.mark.parametrize("whole", [True, False])
@@ -131,27 +145,19 @@ def test_no_tool_runs_when_nothing_it_reads_changed(analyze_with, whole: bool) -
 
 def test_a_full_audit_reads_and_reports_everything(analyze_with, repo: Path) -> None:
     analysis, (argv,) = analyze_with(whole=False, only_paths=None)
-    assert str(repo) in argv
+    assert {str(repo / "changed.py"), str(repo / "untouched.py")} <= set(argv)
     assert _names(analysis.findings) == {"changed.py", "untouched.py"}
     assert len(analysis.measurements) == 3
 
 
-def test_every_adapter_says_whether_it_needs_the_whole_tree() -> None:
-    assert ADAPTERS and DECLARED, "no adapters; this check would prove nothing"
-    said = {slug: getattr(adapter, "reads_whole_tree", None) for slug, adapter in EVERY_ADAPTER.items()}
-    assert not [slug for slug, value in said.items() if not isinstance(value, bool)]
-    # Types, dead code, clones and import cycles depend on files outside the change.
-    assert {"mypy", "vulture", "jscpd", "pylint"} <= {slug for slug, value in said.items() if value}
-    assert {"ruff", "radon", "lizard"} <= {slug for slug, value in said.items() if not value}
-
-
-@pytest.mark.parametrize("slug", ["ruff", "pylint", "radon", "lizard"])
+@pytest.mark.parametrize("slug", ["ruff", "pylint", "radon", "lizard", "multimetric", "pydocstyle", "cohesion", "complexipy"])
 def test_no_reading_of_a_changed_file_is_lost(slug: str, repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The real tool, both ways: the same evidence about the file that changed."""
     if _runner.locate(slug) is None:
         pytest.skip(f"{slug} is not installed here")
     chosen = _selected(EVERY_ADAPTER[slug])
-    (repo / "changed.py").write_text("import os\nimport sys\n\n\ndef f(a):\n    if a:\n        return 1\n    return 2\n",
+    (repo / "changed.py").write_text("import os\nimport sys\n\n\ndef f(a):\n    if a:\n        return 1\n    return 2\n\n\n"
+                                     "class C:\n    def g(self):\n        self.x = 1\n        return self.x\n",
                                      encoding="utf-8")
     monkeypatch.setattr(_analysis, "select_runnable", lambda *_, **__: ([chosen], []))
 
@@ -312,7 +318,7 @@ def test_a_file_renamed_out_of_the_language_is_a_change_to_it(audit, repo: Path)
     assert runs == ["fake"]
 
 
-def test_a_tool_that_reads_one_file_at_a_time_is_never_handed_a_deleted_one(analyze_with, repo: Path) -> None:
+def test_a_tool_that_is_handed_a_file_list_is_never_handed_a_deleted_one(analyze_with, repo: Path) -> None:
     (repo / "changed.py").unlink()
     analysis, runs = analyze_with(whole=False, only_paths={"changed.py"})
     assert runs == []
@@ -428,3 +434,165 @@ def test_a_declared_result_about_a_changed_file_is_kept_however_it_spells_the_pa
 def test_a_sarif_location_becomes_the_path_it_names(uri: str, path: str) -> None:
     """Some tools write a raw `#` or `?` where the standard wants it escaped."""
     assert sarif_path(uri) == path
+
+
+# -- what the code review of the pull request found --------------------------
+
+
+def test_a_file_the_project_excludes_is_not_reported_because_it_changed(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """ruff ignores its own exclude for a file named on the command line."""
+    if _runner.locate("ruff") is None:
+        pytest.skip("ruff is not installed here")
+    (repo / "ruff.toml").write_text('extend-exclude = ["changed.py"]\n', encoding="utf-8")
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(_analysis, "select_runnable", lambda *_, **__: ([_selected(EVERY_ADAPTER["ruff"])], []))
+
+    def findings(only_paths):
+        found = _analysis.analyze(repo, load_config(None), only_paths=only_paths).findings
+        return {repr(f) for f in found if Path(f.path).name == "changed.py"}
+
+    assert findings({"changed.py"}) == findings(None)
+
+
+@pytest.mark.parametrize("prose", ["README.md", "notes.rst", "LICENSE.txt"])
+def test_a_change_to_prose_alone_runs_no_tool(analyze_with, prose: str) -> None:
+    _, runs = analyze_with(whole=True, only_paths={prose})
+    assert runs == []
+
+
+def test_a_change_to_a_tools_settings_runs_the_tool(analyze_with) -> None:
+    """Settings decide what is found everywhere; a kind of file nobody knows is no reason to skip."""
+    analysis, runs = analyze_with(whole=True, only_paths={"pyproject.toml"})
+    assert len(runs) == 1
+    assert next(i for i in analysis.coverage if i.slug == "fake").findings_outside_change == 2
+
+
+@pytest.mark.parametrize(("first", "second"), [("changed.py", "untouched.py"), ("untouched.py", "changed.py")])
+def test_a_copy_added_by_the_change_is_reported_whichever_side_the_tool_names_first(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, first: str, second: str,
+) -> None:
+    adapter = JscpdAdapter()
+
+    def fake_run(slug, invocation, **_):
+        clone = {"lines": 9, "firstFile": {"name": str(repo / first), "start": 1},
+                 "secondFile": {"name": str(repo / second), "start": 40}}
+        (adapter.scratch() / "jscpd-report.json").write_text(json.dumps(
+            {"duplicates": [clone], "statistics": {"total": {"percentage": 1}}}), encoding="utf-8")
+        return ToolResult(slug=slug, outcome=Outcome.RAN, exit_code=0)
+
+    monkeypatch.setattr(_analysis, "run", fake_run)
+    monkeypatch.setattr(_analysis, "select_runnable", lambda *_, **__: ([_selected(adapter)], []))
+    probe = SimpleNamespace(check=lambda *_: SimpleNamespace(usable=True, version="1", outcome=Outcome.RAN, detail=""))
+    analysis = _analysis.analyze(repo, load_config(None), probe, only_paths={"changed.py"})
+    (finding,) = analysis.findings
+    assert (Path(finding.path).name, finding.line) == ("changed.py", 1 if first == "changed.py" else 40)
+    assert next(i for i in analysis.coverage if i.slug == "jscpd").findings_outside_change == 0
+
+
+def test_an_audit_of_a_folder_inside_a_repository_sees_its_changes(repo: Path) -> None:
+    """git names files from the top of the repository, the audit from the folder it was given."""
+    service = repo / "services" / "api"
+    service.mkdir(parents=True)
+    (service / "app.py").write_text("import os\n", encoding="utf-8")
+    (repo / "changed.py").write_text("import sys\n", encoding="utf-8")
+    _commit(repo)
+    assert changed_paths(service, "HEAD~1...HEAD", both_names=True) == {"app.py"}
+    assert changed_paths(repo, "HEAD~1...HEAD", both_names=True) == {"services/api/app.py", "changed.py"}
+
+
+def test_concerns_a_tool_examined_for_the_change_are_not_called_unexamined(
+    repo: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The TypeScript beside a Python change is not part of what this audit is about."""
+    (repo / "page.ts").write_text("export const a = 1;\n", encoding="utf-8")
+    chosen = Selected(tool={"slug": "fake"}, adapter=_Tool(repo, whole=True), reads=("python", "typescript"))
+    monkeypatch.setattr(_analysis, "select_runnable", lambda *_, **__: ([chosen], []))
+    monkeypatch.setattr(_analysis, "run", lambda slug, invocation, **_: ToolResult(
+        slug=slug, outcome=Outcome.RAN, stdout="[]", exit_code=0))
+    probe = SimpleNamespace(check=lambda *_: SimpleNamespace(usable=True, version="1", outcome=Outcome.RAN, detail=""))
+    analysis = _analysis.analyze(repo, load_config(None), probe, only_paths={"changed.py"})
+    assert "style" in analysis.measured_concepts()
+    assert set(analysis.scored_languages) == {"Python"}
+
+
+def _declared(repo: Path, results: list[dict], only_paths: set[str]) -> _analysis.Analysis:
+    (repo / "out.sarif").write_text(json.dumps({"version": "2.1.0", "runs": [{
+        "tool": {"driver": {"name": "Other"}}, "results": results}]}), encoding="utf-8")
+    analysis = _analysis.Analysis(concerns=("all",), languages={"Python": "python"},
+                                  scored_languages=("Python",), only_paths=only_paths)
+    add_pipeline_results(analysis, repo, {"analyzers": {"pipeline_results": [
+        {"path": "out.sarif", "covers": ["style"], "languages": ["Python"]}]}})
+    return analysis
+
+
+def _at(uri: str) -> dict:
+    return {"ruleId": "R1", "message": {"text": "m"}, "locations": [{"physicalLocation": {
+        "artifactLocation": {"uri": uri}, "region": {"startLine": 1}}}]}
+
+
+def test_a_result_from_another_machine_is_matched_to_the_file_that_changed(repo: Path) -> None:
+    """CI writes its own checkout's absolute paths."""
+    (repo / "src").mkdir()
+    (repo / "src" / "a.py").write_text("import os\n", encoding="utf-8")
+    elsewhere = "file:///home/runner/work/app/app/src/"
+    analysis = _declared(repo, [_at(elsewhere + "a.py"), _at(elsewhere + "b.py")], {"src/a.py"})
+    assert [Path(f.path).name for f in analysis.findings] == ["a.py"]
+    assert analysis.coverage[-1].findings_outside_change == 1
+
+
+def test_a_finding_that_names_no_file_is_kept(repo: Path) -> None:
+    """Nothing shows it is about another file, so leaving it out in silence would hide it."""
+    analysis = _declared(repo, [{"ruleId": "P1", "message": {"text": "project policy"}}], {"changed.py"})
+    assert [f.message for f in analysis.findings] == ["project policy"]
+
+
+@pytest.mark.parametrize("folder", ["", "services/api"])
+def test_the_scans_history_is_recognised_where_the_project_keeps_it(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, folder: str,
+) -> None:
+    root = repo / folder
+    (root / "trend").mkdir(parents=True)
+    (root / "trend" / "security.jsonl").write_text("{}\n", encoding="utf-8")
+    (root / "secure-code-agent.json").write_text(json.dumps(
+        {"outputs": {"history_path": "trend/security.jsonl"}}), encoding="utf-8")
+    (root / "code.py").write_text("x = 1\n", encoding="utf-8")
+    _commit(repo)
+
+    def scan_appends(slug, invocation, **_):
+        with (root / "trend" / "security.jsonl").open("a", encoding="utf-8") as history:
+            history.write("{}\n")
+        return ToolResult(slug=slug, outcome=Outcome.RAN, stdout="[]", exit_code=0)
+
+    monkeypatch.setattr(_analysis, "run", scan_appends)
+    _analysis._run_batches(_Tool(repo, whole=True), root, (), 60)
+
+
+def test_a_failed_audit_does_not_wait_for_the_security_scan(repo: Path, tmp_path: Path) -> None:
+    """The scan can run for fifteen minutes; its child must end with the audit that started it."""
+    started, finished = tmp_path / "started", tmp_path / "finished"
+    script = f"""
+import pathlib, sys, time
+from maintainability_audit import _analyzer_sections, _runner, _security_delegate as delegate
+from maintainability_audit.config import load_config
+from maintainability_audit.report import build_report
+
+child = "import pathlib,time; pathlib.Path({str(started)!r}).touch(); time.sleep(25); pathlib.Path({str(finished)!r}).touch()"
+
+def scan(root, **_):
+    _runner.run("secure-code-agent", _runner.Invocation(argv=(sys.executable, "-c", child)), timeout_seconds=60)
+    return delegate.DelegateRun(None, "stub")
+
+def fail(*_, **__):
+    while not pathlib.Path({str(started)!r}).exists():
+        time.sleep(0.05)
+    raise RuntimeError("analyzer failed")
+
+delegate.run_security_delegate = scan
+_analyzer_sections.analyze = fail
+build_report(pathlib.Path({str(repo)!r}), load_config(None), run_analyzers=True)
+"""
+    began = time.monotonic()
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60, check=False)
+    assert "analyzer failed" in done.stderr
+    assert time.monotonic() - began < 15, "the failure waited for the scan"
+    assert not finished.exists()

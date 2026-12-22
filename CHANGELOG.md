@@ -12,11 +12,27 @@ stands, read the [README](README.md); if you want what is coming, the
 
 ## Unreleased
 
-- `--changed-only` now reports analyzer findings and measurements for changed
-  files only. The report counts omitted findings by tool. Deletions and both
-  names of a rename count as changes. File-based tools read only eligible
-  changed files, and the security scan runs alongside the analyzers (D262).
+## 5.3.4 - 2026-12-22
 
+Defects only.
+
+- **An audit of a change reports the change (D262).** `--changed-only` had
+  every external analyzer read the whole repository, and listed what they said
+  about files the change never touched. It now reports findings and
+  measurements for changed files only, and says how many findings it left out,
+  by tool; a full audit lists them. Expect shorter changed-only reports, and
+  scores that untouched files no longer move. Deleted files and both names of
+  a rename count as changes.
+- **It is faster (D262).** Tools that judge one file at a time read only the
+  changed files, and the security scan runs beside the analyzers, on full
+  audits too. A six-file change to this repository went from 79 s to 43 s, one
+  run each on the same busy machine.
+- **An analyzer is no longer blamed for an edit of your own (D262).** With an
+  uncommitted edit in the tree, a change to another tracked file during the
+  audit could name the wrong file as modified.
+- **SARIF paths written as `file:///` URIs, or percent-encoded, are read as
+  the files they name (D262),** in `--sarif-input` and in results your own
+  pipeline declares.
 - The README's executive summary opens with a six-second video, which plays on
   GitHub. Elsewhere, such as PyPI, the video's address is shown.
 - The pinned analyzer pool is refreshed: mypy 2.5.0, pylint 4.2.1, ruff 0.17.8,

@@ -9647,6 +9647,13 @@ still does not.
 Measured on that change, one run each on the same busy machine: 79.3 s before,
 43.1 s after, with the same 32 findings on the changed files.
 
+A review before release found four gaps in the first version, fixed with a test
+each: a person's own uncommitted edit was blamed on an analyzer, file kinds such
+as notebooks were skipped, a tool was credited with languages the change did not
+touch, and `file:///` SARIF locations matched no file. It found two in D261: a
+nested conftest reached through a helper, and a root file read by a bare
+relative path, selected no test.
+
 *Closing tests:* test_only_what_changed_is_reported_whatever_the_tool_read,
 test_the_report_counts_what_it_left_out_by_tool,
 test_a_reader_is_told_what_was_left_out_and_how_to_see_it,

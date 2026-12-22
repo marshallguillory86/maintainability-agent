@@ -6,6 +6,7 @@
 <div class="layout"><aside><p class="label">On this page</p><div class="toc">
 <ul>
 <li><a href="#unreleased">Unreleased</a></li>
+<li><a href="#534-2026-12-22">5.3.4 - 2026-12-22</a></li>
 <li><a href="#533-2026-12-07">5.3.3 - 2026-12-07</a></li>
 <li><a href="#532-2026-12-06">5.3.2 - 2026-12-06</a></li>
 <li><a href="#531-2026-12-06">5.3.1 - 2026-12-06</a></li>
@@ -562,17 +563,28 @@ track record, not an apology. If you want the short version of where the product
 stands, read the <a href="readme.html">README</a>; if you want what is coming, the
 <a href="roadmap.html">roadmap</a>. Neither requires this file.</p>
 <h2 id="unreleased">Unreleased</h2>
+<h2 id="534-2026-12-22">5.3.4 - 2026-12-22</h2>
+<p>Defects only.</p>
 <ul>
-<li>
-<p><code>--changed-only</code> now reports analyzer findings and measurements for changed
-  files only. The report counts omitted findings by tool. Deletions and both
-  names of a rename count as changes. File-based tools read only eligible
-  changed files, and the security scan runs alongside the analyzers (D262).</p>
-</li>
-<li>
-<p>The README's executive summary opens with a six-second video, which plays on
-  GitHub. Elsewhere, such as PyPI, the video's address is shown.</p>
-</li>
+<li><strong>An audit of a change reports the change (D262).</strong> <code>--changed-only</code> had
+  every external analyzer read the whole repository, and listed what they said
+  about files the change never touched. It now reports findings and
+  measurements for changed files only, and says how many findings it left out,
+  by tool; a full audit lists them. Expect shorter changed-only reports, and
+  scores that untouched files no longer move. Deleted files and both names of
+  a rename count as changes.</li>
+<li><strong>It is faster (D262).</strong> Tools that judge one file at a time read only the
+  changed files, and the security scan runs beside the analyzers, on full
+  audits too. A six-file change to this repository went from 79 s to 43 s, one
+  run each on the same busy machine.</li>
+<li><strong>An analyzer is no longer blamed for an edit of your own (D262).</strong> With an
+  uncommitted edit in the tree, a change to another tracked file during the
+  audit could name the wrong file as modified.</li>
+<li><strong>SARIF paths written as <code>file:///</code> URIs, or percent-encoded, are read as
+  the files they name (D262),</strong> in <code>--sarif-input</code> and in results your own
+  pipeline declares.</li>
+<li>The README's executive summary opens with a six-second video, which plays on
+  GitHub. Elsewhere, such as PyPI, the video's address is shown.</li>
 <li>The pinned analyzer pool is refreshed: mypy 2.5.0, pylint 4.2.1, ruff 0.17.8,
   and three of their dependencies (#339). CI installs these versions; the
   package does not require them.</li>

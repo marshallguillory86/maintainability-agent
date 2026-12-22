@@ -228,6 +228,14 @@ of which announced themselves until 3.9.0:
 None of those is feature work. They are the maintenance surface of a
 finished tool, and each now opens an issue when it needs a person.
 
+**Decided 2026-12-22, not built: a drifted pool arrives as a pull request
+with the new pins**, not only as a failed run and an issue. The weekly
+workflow cannot open that pull request itself as things stand. Actions may
+not create pull requests here, one opened with the workflow's token does not
+start the required checks, and its commit would not carry the signature and
+identity the merge gate requires. Whatever opens it must sign with a key on
+the allow-list; the gate is not loosened for it.
+
 This line said "Swift" for seven minor releases after Swift shipped in 2.4.0, and named the remediation-integrity checks as the other near-term block after they closed in 2.1.0 through 2.3.0. A roadmap whose "Next" is already done tells a reader nothing about what is coming, which is the failure the delivery entry below describes in the other direction.
 
 ## Language adapters

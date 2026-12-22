@@ -14,6 +14,9 @@ stands, read the [README](README.md); if you want what is coming, the
 
 - The README's executive summary opens with a six-second video, which plays on
   GitHub. Elsewhere, such as PyPI, the video's address is shown.
+- The pinned analyzer pool is refreshed: mypy 2.5.0, pylint 4.2.1, ruff 0.17.8,
+  and three of their dependencies (#339). CI installs these versions; the
+  package does not require them.
 
 ## 5.3.3 - 2026-12-07
 

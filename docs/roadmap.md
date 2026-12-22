@@ -236,6 +236,10 @@ start the required checks, and its commit would not carry the signature and
 identity the merge gate requires. Whatever opens it must sign with a key on
 the allow-list; the gate is not loosened for it.
 
+**Backlog, not scheduled: a full run on macOS at night.** Since Decision 25 a
+push runs the nearest tests and the full suite runs on Linux, so a failure
+that only macOS shows in a distant test is not seen by either.
+
 This line said "Swift" for seven minor releases after Swift shipped in 2.4.0, and named the remediation-integrity checks as the other near-term block after they closed in 2.1.0 through 2.3.0. A roadmap whose "Next" is already done tells a reader nothing about what is coming, which is the failure the delivery entry below describes in the other direction.
 
 ## Language adapters

@@ -147,39 +147,19 @@ def test_changed_tool_selects_importers_and_path_mentions(tmp_path: Path) -> Non
     ]
 
 
-def _global_change_files() -> dict[str, str]:
-    return {
-        "tests/test_b.py": "def test_b(): pass\n",
+@pytest.mark.parametrize("changed", [
+    "tests/conftest.py", "pyproject.toml", "tools/local-gate.sh", "tools/affected_tests.py", "src/pkg/shared.py",
+])
+def test_no_single_change_runs_the_whole_suite_at_a_push(tmp_path: Path, changed: str) -> None:
+    """The full run has one home, the pull request. What every test shares is
+    checked here by the tests that name it, and there by all of them."""
+    files = {
+        "src/pkg/shared.py": "VALUE = 1\n",
+        "tests/conftest.py": "from pkg import shared\n",
         "tests/test_a.py": "def test_a(): pass\n",
+        "tests/test_names_it.py": f'SUBJECT = Path(__file__).parents[1] / "{changed}"\n',
     }
-
-
-def test_conftest_change_selects_every_test(tmp_path: Path) -> None:
-    assert _select(tmp_path, _global_change_files(), ["tests/conftest.py"]) == [
-        "tests/test_a.py",
-        "tests/test_b.py",
-    ]
-
-
-def test_pyproject_change_selects_every_test(tmp_path: Path) -> None:
-    assert _select(tmp_path, _global_change_files(), ["pyproject.toml"]) == [
-        "tests/test_a.py",
-        "tests/test_b.py",
-    ]
-
-
-def test_local_gate_change_selects_every_test(tmp_path: Path) -> None:
-    assert _select(tmp_path, _global_change_files(), ["tools/local-gate.sh"]) == [
-        "tests/test_a.py",
-        "tests/test_b.py",
-    ]
-
-
-def test_affected_tests_change_selects_every_test(tmp_path: Path) -> None:
-    assert _select(tmp_path, _global_change_files(), ["tools/affected_tests.py"]) == [
-        "tests/test_a.py",
-        "tests/test_b.py",
-    ]
+    assert _select(tmp_path, files, [changed]) == ["tests/test_names_it.py"]
 
 
 def test_no_changes_selects_nothing(tmp_path: Path) -> None:
@@ -300,8 +280,10 @@ def test_a_change_to_one_file_of_this_repository_stays_small() -> None:
     counts = {rel: len(module.select([rel], ROOT)) for rel in _sources()}
     median = sorted(counts.values())[len(counts) // 2]
     assert median <= total * 0.05, f"the median module selects {median} of {total} test files"
+    # Shared code such as config.py really is imported by many tests; most is not.
     wide = sorted(rel for rel, count in counts.items() if count > total * 0.10)
-    assert len(wide) <= len(counts) * 0.08, f"these select more than a tenth of the suite: {wide}"
+    assert len(wide) <= len(counts) * 0.12, f"these select more than a tenth of the suite: {wide}"
+    assert max(counts.values()) < total / 2, "one module still runs most of the suite"
 
 
 def test_every_module_of_this_repository_still_reaches_a_test() -> None:
@@ -311,11 +293,14 @@ def test_every_module_of_this_repository_still_reaches_a_test() -> None:
     assert [rel for rel in _sources() if rel not in exempt and not module.select([rel], ROOT)] == []
 
 
-@pytest.mark.parametrize("document", ["docs/roadmap.md", "docs/html/roadmap.html", "CHANGELOG.md"])
-def test_a_document_change_in_this_repository_stays_small(document: str) -> None:
-    assert (ROOT / document).is_file()
+@pytest.mark.parametrize("path", [
+    "docs/roadmap.md", "docs/html/roadmap.html", "CHANGELOG.md", "constraints/analyzers.txt",
+    "tests/conftest.py", "pyproject.toml", "tools/local-gate.sh", "tools/affected_tests.py", "tools/affected_tests.json",
+])
+def test_a_change_outside_the_package_stays_small_and_is_still_tested(path: str) -> None:
+    assert (ROOT / path).is_file()
     total = len(list((ROOT / "tests").rglob("test_*.py")))
-    assert 0 < len(_affected_tests().select([document], ROOT)) <= total * 0.10
+    assert 0 < len(_affected_tests().select([path], ROOT)) <= total * 0.10
 
 
 def test_the_shared_fixtures_do_not_load_the_report_builder() -> None:

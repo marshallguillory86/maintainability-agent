@@ -502,6 +502,24 @@ those tests from `tools/affected_tests.json`; the full suite and the 92%
 coverage floor run in the scheduled run. The purpose of the amendment is to
 keep push feedback proportional to the change while leaving complete
 regression and coverage enforcement in the scheduled run.
+
+### Decision 25: Run the nearest tests before a push
+
+- Recorded: 2026-12-22
+- Status: **Accepted, chosen by the maintainer 2026-12-22.** This amends Decision 24.
+
+The maintainer ordered small pushes. On macOS the pre-push gate runs the
+nearest tests for each changed module with four workers by default. The
+required Linux check on every pull request is the one home for the full
+suite and the 92% coverage floor. No change runs the full suite at a push,
+an edit to the shared fixtures or to the gate included. CI holds that run
+because this repository is public, so its minutes are free, and because a
+merge already waits for it. A private repository would weigh this the other
+way.
+
+A distant test that fails only on macOS can now escape detection. The push
+skips it and CI runs it on Linux.
+
 ## Statuses
 
 - **Proposed** — written up with options; not yet decided. May be edited freely.

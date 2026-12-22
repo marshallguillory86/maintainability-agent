@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from . import _security_delegate
 from ._account_switch import account_switch
 from ._analyzer_sections import analyzer_sections
 from ._built_ins import record_built_in_counts
@@ -24,7 +25,6 @@ from ._metrics_types import FileMetric, FunctionMetric
 from ._pillars import pillar_report
 from ._practice import practice_level
 from ._report_document import assemble
-from ._security_delegate import run_security_delegate, security_timeout
 from ._security_work_order import KEY as SECURITY_WORK_ORDER
 from ._security_work_order import carried as carried_work_order
 from ._semantic import semantic_findings
@@ -319,8 +319,10 @@ def _pillars_with_delegation(
         work_order = None
         work_order_data = None
     else:
-        run = run_security_delegate(root, changed_revspec=changed_revspec,
-                                    timeout_seconds=security_timeout(config or {}))
+        run = _security_delegate.run_security_delegate(
+            root, changed_revspec=changed_revspec,
+            timeout_seconds=_security_delegate.security_timeout(config or {}),
+        )
         handed_over, reason, work_order = run.document, run.reason, run.work_order
         work_order_data = run.work_order_data
         if run.environment:

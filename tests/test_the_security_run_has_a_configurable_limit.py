@@ -22,6 +22,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from maintainability_audit import _security_delegate
 from maintainability_audit import report as report_module
 from maintainability_audit._security_delegate import DelegateRun
 from maintainability_audit.config import load_config
@@ -37,7 +38,7 @@ def _limit_used(tmp_path: Path, monkeypatch, security: dict | None) -> int:
         seen.update(kwargs)
         return DelegateRun(None, "not run by the test suite")
 
-    monkeypatch.setattr(report_module, "run_security_delegate", capture)
+    monkeypatch.setattr(_security_delegate, "run_security_delegate", capture)
     config = load_config(None)
     if security is not None:
         config["security"] = security

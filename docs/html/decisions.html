@@ -27,6 +27,7 @@
 <li><a href="#decision-22-report-when-no-test-switches-accounts-on-one-client">Decision 22: Report when no test switches accounts on one client</a></li>
 <li><a href="#decision-23-a-new-feature-must-materially-improve-the-tool">Decision 23: A new feature must materially improve the tool</a></li>
 <li><a href="#decision-24-the-macos-gate-follows-the-tests-a-change-reaches">Decision 24: The macOS gate follows the tests a change reaches</a></li>
+<li><a href="#decision-25-run-the-nearest-tests-before-a-push">Decision 25: Run the nearest tests before a push</a></li>
 </ul>
 </li>
 <li><a href="#statuses">Statuses</a></li>
@@ -576,6 +577,21 @@ those tests from <code>tools/affected_tests.json</code>; the full suite and the 
 coverage floor run in the scheduled run. The purpose of the amendment is to
 keep push feedback proportional to the change while leaving complete
 regression and coverage enforcement in the scheduled run.</p>
+<h3 id="decision-25-run-the-nearest-tests-before-a-push">Decision 25: Run the nearest tests before a push</h3>
+<ul>
+<li>Recorded: 2026-12-22</li>
+<li>Status: <strong>Accepted, chosen by the maintainer 2026-12-22.</strong> This amends Decision 24.</li>
+</ul>
+<p>The maintainer ordered small pushes. On macOS the pre-push gate runs the
+nearest tests for each changed module with four workers by default. The
+required Linux check on every pull request is the one home for the full
+suite and the 92% coverage floor. No change runs the full suite at a push,
+an edit to the shared fixtures or to the gate included. CI holds that run
+because this repository is public, so its minutes are free, and because a
+merge already waits for it. A private repository would weigh this the other
+way.</p>
+<p>A distant test that fails only on macOS can now escape detection. The push
+skips it and CI runs it on Linux.</p>
 <h2 id="statuses">Statuses</h2>
 <ul>
 <li><strong>Proposed</strong> — written up with options; not yet decided. May be edited freely.</li>

@@ -1,22 +1,11 @@
 #!/usr/bin/env python3
-"""Select the tests a change can reach, so a push runs those and no others.
+"""Select the nearest tests for each change before a macOS push.
 
-The full suite is a nightly run. A push runs the tests reachable from what it
-changed:
-
-- a changed test file selects itself;
-- a changed Python module selects every test that imports it, directly or
-  through other modules (a static import graph over src, tools and tests);
-- any changed file selects the tests whose source names it: its repository
-  path, its quoted file name, or its dotted module name (a test that runs
-  ``python -m pkg.mod`` or loads ``ROOT / "tools" / "x.py"``);
-- a changed data file under src or tools reaches the modules that name it,
-  and through them their importers;
-- a change to the pipeline itself (conftest, pyproject, the gate, this
-  selector) can reach every test, so it selects them all.
-
-Selection errs toward more tests, never fewer: an unparseable file is read as
-text only, and an import that names a package also reaches its ``__init__``.
+Walk importers one level at a time. Test helpers add no distance. A nested
+conftest, changed or importing the change, selects the tests below it. Changed
+tests and tests naming the file also run, as do tests listing a changed
+document's folder. Nothing selects every test: CI runs the full suite and
+checks coverage on every pull request, and that run has one home.
 """
 
 from __future__ import annotations
@@ -26,23 +15,18 @@ import ast
 import json
 import subprocess
 import sys
-from collections import deque
+from fnmatch import fnmatchcase
+from functools import lru_cache
 from pathlib import Path
 
-# Which files are the pipeline, and where code lives, are data: see the JSON
-# beside this file. A change to that file is itself a pipeline change.
+# Where code lives is data: see the JSON beside this file.
 _SETTINGS = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
-PIPELINE = frozenset(_SETTINGS["pipeline"])
 CODE_DIRS = tuple(_SETTINGS["code_dirs"])
 
 
 def _is_test(rel: str) -> bool:
     path = Path(rel)
     return path.parts[:1] == ("tests",) and path.name.startswith("test_") and path.suffix == ".py"
-
-
-def _is_pipeline(rel: str) -> bool:
-    return rel in PIPELINE or (rel.startswith("tests/") and Path(rel).name == "conftest.py")
 
 
 def _module_names(rel: str) -> set[str]:
@@ -74,32 +58,18 @@ def _from_base(rel: str, node: ast.ImportFrom) -> str:
     return ".".join([*package, *(node.module.split(".") if node.module else [])])
 
 
-def _names_of(rel: str, node: ast.AST) -> set[str]:
-    """Dotted names one import statement can reach."""
-    if isinstance(node, ast.Import):
-        return {alias.name for alias in node.names}
-    if not isinstance(node, ast.ImportFrom):
-        return set()
-    base = _from_base(rel, node)
-    names = {f"{base}.{alias.name}" if base else alias.name for alias in node.names}
-    return names | {base} if base else names
-
-
-def _with_parents(names: set[str]) -> set[str]:
-    """Importing a.b.c runs a and a.b first."""
-    return {
-        ".".join(name.split(".")[:i])
-        for name in names
-        for i in range(1, name.count(".") + 2)
-    }
-
-
-def _imported(rel: str, tree: ast.AST) -> set[str]:
-    """Dotted names one file imports, relative imports resolved."""
-    found: set[str] = set()
-    for node in ast.walk(tree):
-        found |= _names_of(rel, node)
-    return _with_parents(found)
+def _imports(rel: str, nodes: list[ast.AST], owners: dict[str, set[str]]) -> set[str]:
+    """Prefer a named submodule over its package. Resolve symbols to their module."""
+    names = set()
+    for node in nodes:
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = _from_base(rel, node)
+            for alias in node.names:
+                child = f"{base}.{alias.name}" if base else alias.name
+                names.add(child if child in owners else base)
+    return names
 
 
 def _python_files(root: Path) -> list[str]:
@@ -111,143 +81,219 @@ def _python_files(root: Path) -> list[str]:
     )
 
 
+def _nodes(text: str) -> list[ast.AST]:
+    try:
+        return list(ast.walk(ast.parse(text)))
+    except (SyntaxError, ValueError):
+        return []
+
+
 def _owners(files: list[str]) -> dict[str, set[str]]:
-    """Module name -> the files an import of that name can reach."""
-    owner: dict[str, set[str]] = {}
+    owners: dict[str, set[str]] = {}
     for rel in files:
         for name in _module_names(rel):
-            owner.setdefault(name, set()).add(rel)
-    return owner
+            owners.setdefault(name, set()).add(rel)
+    return owners
 
 
 def _imports_of(root: Path, rel: str) -> set[str]:
-    """What one file imports; nothing when it cannot be parsed."""
-    try:
-        return _imported(rel, ast.parse((root / rel).read_text(encoding="utf-8")))
-    except (SyntaxError, UnicodeDecodeError, ValueError):
-        return set()
+    text = (root / rel).read_text(encoding="utf-8", errors="replace")
+    return _imports(rel, _nodes(text), _owners(_python_files(root)))
 
 
-def _importers(root: Path, files: list[str]) -> dict[str, set[str]]:
-    """File -> the files that import it."""
-    owner = _owners(files)
-    importers: dict[str, set[str]] = {rel: set() for rel in files}
-    for rel in files:
-        targets = set().union(*(owner.get(name, set()) for name in _imports_of(root, rel)))
-        for target in targets - {rel}:
-            importers[target].add(rel)
-    return importers
-
-
-def _code_strings(text: str) -> str:
-    """The string literals a module's code uses: docstrings and comments excluded.
-
-    A module reaches a data file by naming it in code. A docstring that points
-    a reader at ``docs/decisions.md`` reads nothing, and counting it once
-    pulled 189 tests behind a one-line decision record. An unparseable file
-    keeps its whole text, so selection still errs toward more tests.
-    """
-    try:
-        tree = ast.parse(text)
-    except (SyntaxError, ValueError):
-        return text
-    docstrings = {
-        id(node.body[0].value)
-        for node in ast.walk(tree)
+def _code_strings(nodes: list[ast.AST], text: str) -> set[str]:
+    """Skip docstrings. Keep the text as a fallback for broken Python."""
+    if not nodes:
+        return set(text.splitlines())
+    docs = {
+        node.body[0].value for node in nodes
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
         and node.body and isinstance(node.body[0], ast.Expr)
-        and isinstance(node.body[0].value, ast.Constant)
     }
-    return "\n".join(
-        node.value for node in ast.walk(tree)
-        if isinstance(node, ast.Constant) and isinstance(node.value, str)
-        and id(node) not in docstrings
-    )
+    return {
+        node.value for node in nodes
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node not in docs
+    }
 
 
-def _bare(strings: str, rel: str) -> bool:
-    """A code string holds the file's path, or is exactly its file name."""
-    return rel in strings or Path(rel).name in strings.splitlines()
+def _path(node: ast.AST, constants: dict[str, str]) -> str:
+    """The literal part of a path such as ROOT / "docs" / "html"."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.Name):
+        return constants.get(node.id, "")
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        return "/".join(filter(None, (_path(node.left, constants), _path(node.right, constants))))
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "Path":
+        return "/".join(_path(arg, constants) for arg in node.args)
+    return ""
 
 
-def _mentions(text: str, rel: str) -> bool:
-    name = Path(rel).name
-    tokens = {rel, f'"{name}"', f"'{name}'"}
-    if rel.endswith(".py"):
-        tokens.update(m for m in _module_names(rel) if "." in m)
-    return any(token in text for token in tokens)
+def _listing(call: ast.Call, constants: dict[str, str]) -> str:
+    method = call.func
+    if not isinstance(method, ast.Attribute):
+        return ""
+    arg = _path(call.args[0], constants) if call.args else ""
+    if method.attr == "walk":
+        return f"{arg}/**/*" if arg else ""
+    base = _path(method.value, constants)
+    if method.attr == "iterdir":
+        return f"{base}/*" if base else ""
+    if method.attr in ("glob", "rglob"):
+        pattern = arg or "*"
+        if method.attr == "rglob":
+            pattern = "**/" + pattern
+        return f"{base}/{pattern}" if base else pattern
+    return ""
 
 
-def _readers_of_data(changed: list[str], texts: dict[str, str]) -> set[str]:
-    """Code files that name a changed data file in a string they use."""
-    data = [rel for rel in changed if not rel.endswith(".py")]
-    if not data:
+def _references(nodes: list[ast.AST]) -> set[str]:
+    constants: dict[str, str] = {}
+    for node in nodes:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and (path := _path(node.value, constants)):
+                    constants[target.id] = path
+    paths = set()
+    for node in nodes:
+        if isinstance(node, ast.Call):
+            pattern = _listing(node, constants)
+            if pattern:
+                paths.add(pattern)
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+            path = _path(node, constants)
+            if "/" in path:
+                paths.add(path)
+    return paths
+
+
+class _Index:
+    def __init__(self, root: Path, files: list[str]):
+        owners = _owners(files)
+        self.tests = {rel for rel in files if _is_test(rel)}
+        self.importers: dict[str, set[str]] = {rel: set() for rel in files}
+        self.texts: dict[str, str] = {}
+        self.references: dict[str, set[str]] = {}
+        self.readers: dict[str, set[str]] = {}
+        for rel in files:
+            text = (root / rel).read_text(encoding="utf-8", errors="replace")
+            nodes = _nodes(text)
+            for name in _imports(rel, nodes, owners):
+                for target in owners.get(name, ()):
+                    self.importers[target].add(rel)
+            if rel in self.tests:
+                self.texts[rel] = text
+                self.references[rel] = _references(nodes)
+            else:
+                for value in _code_strings(nodes, text):
+                    self.readers.setdefault(value, set()).add(rel)
+
+    def _level(self, level: set[str], seen: set[str]) -> tuple[set[str], set[str]]:
+        """Test helpers cost no extra hop."""
+        tests, following = set(), set()
+        while level:
+            rel = level.pop()
+            if rel in seen:
+                continue
+            seen.add(rel)
+            if rel in self.tests:
+                tests.add(rel)
+                continue
+            for importer in self.importers.get(rel, ()):
+                if importer.endswith("/conftest.py"):
+                    continue
+                if importer.startswith("tests/"):
+                    level.add(importer)
+                else:
+                    following.add(importer)
+        return tests, following
+
+    def nearest(self, seed: str, *, direct: bool = True) -> set[str]:
+        seen = set()
+        level = {seed}
+        while level:
+            tests, level = self._level(level, seen)
+            if direct:
+                tests.update(self._fixture_tests(seed))
+                direct = False
+            if tests:
+                return tests
         return set()
-    code = {f: _code_strings(text) for f, text in texts.items() if not _is_test(f)}
-    return {f for f, strings in code.items() if any(_bare(strings, rel) for rel in data)}
+
+    def _fixture_tests(self, seed: str) -> set[str]:
+        """Tests below a nested conftest that is the change or imports it.
+
+        Not the top one: every test is below it, and that run is CI's.
+        """
+        found = set()
+        for rel in {seed, *self.importers.get(seed, ())}:
+            if rel.endswith("/conftest.py") and rel != "tests/conftest.py":
+                folder = rel.removesuffix("conftest.py")
+                found.update(test for test in self.tests if test.startswith(folder))
+        return found
+
+    def _mentions(self, rel: str) -> set[str]:
+        name = Path(rel).name
+        tokens = {rel, f'"{name}"', f"'{name}'"}
+        if name != "__init__.py":
+            tokens.update(m for m in _module_names(rel) if "." in m)
+        return {test for test, text in self.texts.items() if any(t in text for t in tokens)}
+
+    def affected(self, rel: str) -> set[str]:
+        if rel.endswith(".py"):
+            return self.nearest(rel) | self._mentions(rel)
+        found = set()
+        readers = set(self.readers.get(rel, ())) if "/" in rel else set()
+        if rel.startswith(("src/", "tools/")):
+            readers.update(self.readers.get(Path(rel).name, ()))
+        for reader in readers:
+            found.update(self.nearest(reader, direct=False))
+        for test, text in self.texts.items():
+            if _names_document(text, rel) or any(_matches(rel, p) for p in self.references[test]):
+                found.add(test)
+        return found
 
 
-def _close_over(reached: set[str], importers: dict[str, set[str]]) -> set[str]:
-    """Every file that imports a reached file, directly or through others."""
-    closed = set(reached)
-    queue = deque(reached)
-    while queue:
-        fresh = importers.get(queue.popleft(), set()) - closed
-        closed |= fresh
-        queue.extend(fresh)
-    return closed
+def _names_document(text: str, rel: str) -> bool:
+    if "/" in rel and rel in text:
+        return True
+    name = Path(rel).name
+    return "__file__" in text and (f'"{name}"' in text or f"'{name}'" in text)
 
 
-def _lists_directory(text: str, rel: str) -> bool:
-    """A test names the top directory a changed file lives in, as a string.
-
-    Tests that find documents by listing a folder (``root / "docs"``,
-    ``glob("docs/*.md")``) never name the file they read, so a changed
-    document reaches them only through its directory.
-    """
-    parts = Path(rel).parts
-    if len(parts) < 2:
-        return False
-    top = parts[0]
-    return any(token in text for token in (f'"{top}"', f"'{top}'", f'"{top}/', f"'{top}/"))
-
-
-def _tests_naming(tests: list[str], texts: dict[str, str], changed: list[str]) -> set[str]:
-    """Tests whose source names a changed file, or the folder a changed document sits in."""
-    data = [rel for rel in changed if not rel.endswith(".py")]
-    named = {test for test in tests if any(_mentions(texts[test], rel) for rel in changed)}
-    listing = {test for test in tests if any(_lists_directory(texts[test], rel) for rel in data)}
-    return named | listing
+def _matches(rel: str, pattern: str) -> bool:
+    """Match a repository-relative glob, including zero folders for **."""
+    parts = pattern.split("/")
+    path = rel.split("/")
+    while parts:
+        part = parts.pop(0)
+        if part == "**":
+            tail = "/".join(parts)
+            return any(_matches("/".join(path[i:]), tail) for i in range(len(path)))
+        if not path or not fnmatchcase(path.pop(0), part):
+            return False
+    return not path
 
 
-def _under_reached_conftests(reached: set[str], tests: list[str]) -> set[str]:
-    """Every test below a conftest.py the change reaches: its fixtures run for all of them."""
-    folders = [Path(rel).parent for rel in reached if Path(rel).name == "conftest.py"]
-    return {test for test in tests if any(folder in Path(test).parents for folder in folders)}
+def _stamp(path: Path) -> tuple[int, int, int]:
+    info = path.stat()
+    return info.st_ino, info.st_ctime_ns, info.st_mtime_ns
 
 
-def _reached_tests(changed: list[str], root: Path, files: list[str]) -> set[str]:
-    """Tests a changed file reaches through imports, conftest fixtures, data reads or a name."""
-    texts = {rel: (root / rel).read_text(encoding="utf-8", errors="replace") for rel in files}
-    seeds = {rel for rel in changed if rel in texts} | _readers_of_data(changed, texts)
-    reached = _close_over(seeds, _importers(root, files))
-    tests = [rel for rel in files if _is_test(rel)]
-    return (
-        {rel for rel in reached if _is_test(rel)}
-        | _under_reached_conftests(reached, tests)
-        | _tests_naming(tests, texts, changed)
-    )
+@lru_cache(maxsize=1)
+def _index(root: Path, snapshot: tuple[tuple[str, tuple[int, int, int]], ...]) -> _Index:
+    return _Index(root, [rel for rel, _ in snapshot])
 
 
 def select(changed: list[str], root: Path) -> list[str]:
-    """The sorted repository-relative test paths the changed files can reach."""
+    """The sorted repository-relative tests for the changed paths."""
     changed = [path.replace("\\", "/") for path in changed if path]
     if not changed:
         return []
+    root = root.resolve()
     files = _python_files(root)
-    if any(_is_pipeline(rel) for rel in changed):
-        return [rel for rel in files if _is_test(rel)]
-    return sorted(_reached_tests(changed, root, files))
+    index = _index(root, tuple((rel, _stamp(root / rel)) for rel in files))
+    return sorted({test for rel in changed for test in index.affected(rel)})
 
 
 def _changed_since(base: str, root: Path) -> list[str]:

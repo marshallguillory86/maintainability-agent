@@ -113,7 +113,7 @@ def test_an_operator_document_is_used_as_given_and_nothing_else_runs(tmp_path, m
     Covers existing behaviour: `--security-pillar` was read as given before
     D177; this guards that running the delegate did not override an operator.
     """
-    from maintainability_audit import report as report_module
+    from maintainability_audit import _security_delegate
     from maintainability_audit.config import load_config
     from maintainability_audit.report import build_report
 
@@ -123,26 +123,24 @@ def test_an_operator_document_is_used_as_given_and_nothing_else_runs(tmp_path, m
     def refuse(*_args, **_kwargs):
         raise AssertionError("the delegate ran although the operator named a document")
 
-    monkeypatch.setattr(report_module, "run_security_delegate", refuse, raising=False)
+    monkeypatch.setattr(_security_delegate, "run_security_delegate", refuse)
     entry = _security(build_report(repo, load_config(None), run_analyzers=False,
                                    security_pillar="handed.json"))
     assert entry.get("posture") == "healthy"
 
 
+@pytest.mark.usefixtures("real_security_delegate")
 def test_a_missing_delegate_is_stated_with_its_remedy(tmp_path, monkeypatch) -> None:
     """D177: not installed is a reason on the pillar and a line in the environment work order."""
     import importlib.util
 
     from maintainability_audit import _security_delegate
-    from maintainability_audit import report as report_module
     from maintainability_audit.config import load_config
     from maintainability_audit.report import build_report
 
     real_find = importlib.util.find_spec
     monkeypatch.setattr(_security_delegate.importlib.util, "find_spec",
                         lambda name, *a: None if name == "secure_code_audit" else real_find(name, *a))
-    monkeypatch.setattr(report_module, "run_security_delegate",
-                        _security_delegate.run_security_delegate, raising=False)
 
     report = build_report(_repo(tmp_path), load_config(None), run_analyzers=False)
     entry = _security(report)
@@ -152,6 +150,7 @@ def test_a_missing_delegate_is_stated_with_its_remedy(tmp_path, monkeypatch) -> 
 
 
 @pytest.mark.parametrize("installed", ["0.10.0", "0.12.0", "0.12.1", "1.0.0"])
+@pytest.mark.usefixtures("real_security_delegate")
 def test_an_unsupported_release_is_stated_not_run(tmp_path, monkeypatch, installed) -> None:
     """D177: installed but outside the supported range is a reason and a remedy, never a run.
 
@@ -168,7 +167,6 @@ def test_an_unsupported_release_is_stated_not_run(tmp_path, monkeypatch, install
     import importlib.metadata as metadata
 
     from maintainability_audit import _security_delegate
-    from maintainability_audit import report as report_module
     from maintainability_audit.config import load_config
     from maintainability_audit.report import build_report
 
@@ -184,8 +182,6 @@ def test_an_unsupported_release_is_stated_not_run(tmp_path, monkeypatch, install
     monkeypatch.setattr(_security_delegate, "run",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("an unsupported release ran")),
                         raising=False)
-    monkeypatch.setattr(report_module, "run_security_delegate",
-                        _security_delegate.run_security_delegate, raising=False)
 
     report = build_report(_repo(tmp_path), load_config(None), run_analyzers=False)
     entry = _security(report)

@@ -70,12 +70,12 @@ def _states() -> dict[str, dict[str, Any]]:
 
 def _report_with(tmp_path: Path, monkeypatch, document: dict[str, Any] | None,
                  work_order: str | None = None, reason: str | None = None) -> dict[str, Any]:
-    from maintainability_audit import report as report_module
+    from maintainability_audit import _security_delegate
     from maintainability_audit._security_delegate import DelegateRun
     from maintainability_audit.config import load_config
     from maintainability_audit.report import build_report
 
-    monkeypatch.setattr(report_module, "run_security_delegate",
+    monkeypatch.setattr(_security_delegate, "run_security_delegate",
                         lambda *a, **k: DelegateRun(document, reason, work_order=work_order))
     return build_report(_repo(tmp_path), load_config(None), run_analyzers=False)
 

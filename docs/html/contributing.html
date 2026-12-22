@@ -29,10 +29,12 @@
 </ul>
 <h2 id="local-verification">Local Verification</h2>
 <p>Run <code>tools/install-local-gate.sh</code> once per clone. It installs a pre-push hook
-that runs <code>tools/local-gate.sh</code> — lint and the tests a change reaches — before
-every push. The full suite and 92% coverage floor run in the scheduled run;
-the pre-push gate is how macOS is verified (Decision 24), so a push from a Mac
-that skips it leaves macOS unverified.</p>
+that runs <code>tools/local-gate.sh</code> on macOS. It lints the tree and runs the
+nearest tests for each changed module with four workers by default. Set
+<code>MA_GATE_WORKERS</code> to change the limit.</p>
+<p>The required Linux check runs the full suite and enforces 92% coverage on
+every pull request. A distant test that fails only on macOS can slip through
+both checks (Decision 25).</p>
 <pre><code class="language-bash"># Install dev extras (ruff + pip-audit + jsonschema + pytest-cov + PyYAML
 # for tools/build_catalog.py). The shipped package does not depend on PyYAML.
 # secure-code-agent, which every audit runs (D177), is installed alongside,

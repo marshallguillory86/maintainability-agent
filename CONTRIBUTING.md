@@ -15,10 +15,13 @@ Thanks for helping improve Maintainability Agent.
 ## Local Verification
 
 Run `tools/install-local-gate.sh` once per clone. It installs a pre-push hook
-that runs `tools/local-gate.sh` — lint and the tests a change reaches — before
-every push. The full suite and 92% coverage floor run in the scheduled run;
-the pre-push gate is how macOS is verified (Decision 24), so a push from a Mac
-that skips it leaves macOS unverified.
+that runs `tools/local-gate.sh` on macOS. It lints the tree and runs the
+nearest tests for each changed module with four workers by default. Set
+`MA_GATE_WORKERS` to change the limit.
+
+The required Linux check runs the full suite and enforces 92% coverage on
+every pull request. A distant test that fails only on macOS can slip through
+both checks (Decision 25).
 
 ```bash
 # Install dev extras (ruff + pip-audit + jsonschema + pytest-cov + PyYAML

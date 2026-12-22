@@ -20,6 +20,8 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from maintainability_audit import _security_delegate
 
 PREFLIGHT = {
@@ -50,6 +52,7 @@ def _preflight_returns(monkeypatch, payload, *, exit_code=1, installed=True) -> 
     return calls
 
 
+@pytest.mark.usefixtures("real_security_delegate")
 def test_each_missing_scanner_becomes_an_install_action(monkeypatch, tmp_path: Path) -> None:
     calls = _preflight_returns(monkeypatch, PREFLIGHT)
 
@@ -62,6 +65,7 @@ def test_each_missing_scanner_becomes_an_install_action(monkeypatch, tmp_path: P
     assert "required" in gaps[0]["reason"] and "optional" in gaps[1]["reason"]
 
 
+@pytest.mark.usefixtures("real_security_delegate")
 def test_nothing_missing_is_an_empty_list(monkeypatch, tmp_path: Path) -> None:
     ready = {**PREFLIGHT, "scanners": [PREFLIGHT["scanners"][0]], "ready": True}
     _preflight_returns(monkeypatch, ready, exit_code=0)
@@ -69,6 +73,7 @@ def test_nothing_missing_is_an_empty_list(monkeypatch, tmp_path: Path) -> None:
     assert _security_delegate.scanner_gaps(tmp_path) == []
 
 
+@pytest.mark.usefixtures("real_security_delegate")
 def test_an_unreadable_preflight_adds_nothing_and_breaks_nothing(monkeypatch, tmp_path: Path) -> None:
     """Advice never breaks a run: no JSON, no entries, no exception."""
     _preflight_returns(monkeypatch, None, exit_code=2)
@@ -76,6 +81,7 @@ def test_an_unreadable_preflight_adds_nothing_and_breaks_nothing(monkeypatch, tm
     assert _security_delegate.scanner_gaps(tmp_path) == []
 
 
+@pytest.mark.usefixtures("real_security_delegate")
 def test_without_the_delegate_there_is_no_preflight(monkeypatch, tmp_path: Path) -> None:
     """Its absence already has its own install entry; no second spawn."""
     calls = _preflight_returns(monkeypatch, PREFLIGHT, installed=False)
@@ -84,6 +90,7 @@ def test_without_the_delegate_there_is_no_preflight(monkeypatch, tmp_path: Path)
     assert calls == []
 
 
+@pytest.mark.usefixtures("real_security_delegate")
 def test_the_run_carries_the_gaps_into_the_environment_work_order(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(_security_delegate, "scanner_gaps",
                         lambda root, **k: [{"tool": "trivy", "reason": "r", "install": "i",
@@ -99,7 +106,7 @@ def test_the_run_carries_the_gaps_into_the_environment_work_order(monkeypatch, t
 def test_the_chat_door_names_them_before_the_run(monkeypatch, tmp_path: Path) -> None:
     from maintainability_audit import _mcp_gate
 
-    monkeypatch.setattr(_mcp_gate, "scanner_gaps",
+    monkeypatch.setattr(_security_delegate, "scanner_gaps",
                         lambda root, **k: [{"tool": "trivy", "reason": "optional scanner not installed",
                                             "install": "brew install trivy", "verify": "trivy --version",
                                             "concepts": "security"}])
@@ -112,6 +119,7 @@ def test_the_chat_door_names_them_before_the_run(monkeypatch, tmp_path: Path) ->
     assert "trivy" in reply["choice_needed"]["prompt"]
 
 
+@pytest.mark.usefixtures("real_security_delegate")
 def test_before_consent_the_preflight_is_handed_a_neutral_config(monkeypatch, tmp_path: Path) -> None:
     calls = _preflight_returns(monkeypatch, PREFLIGHT)
 
@@ -119,3 +127,14 @@ def test_before_consent_the_preflight_is_handed_a_neutral_config(monkeypatch, tm
 
     config = calls[0][calls[0].index("--config") + 1]
     assert not Path(config).is_relative_to(tmp_path)
+
+
+def test_the_suite_stubs_both_delegate_calls_by_default(monkeypatch, tmp_path: Path) -> None:
+    def unexpected_probe(*args, **kwargs):
+        pytest.fail("the suite reached the real delegate")
+
+    monkeypatch.setattr(_security_delegate.importlib.util, "find_spec", unexpected_probe)
+    monkeypatch.setattr(_security_delegate, "run", unexpected_probe)
+    assert _security_delegate.scanner_gaps(tmp_path) == []
+    result = _security_delegate.run_security_delegate(tmp_path)
+    assert result.reason == "secure-code-agent is not run by the test suite"

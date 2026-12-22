@@ -19,6 +19,7 @@ from maintainability_audit import _analysis, _runner, _security_delegate
 from maintainability_audit._adapters import BaseAdapter, Extraction
 from maintainability_audit._generic import DECLARED, declared_adapter
 from maintainability_audit._metrics_types import Finding, Measurement
+from maintainability_audit._pipeline_results import add_pipeline_results
 from maintainability_audit._runner import Outcome, ToolResult
 from maintainability_audit._selection import Selected
 from maintainability_audit._tool_adapters import ADAPTERS
@@ -338,3 +339,77 @@ def test_the_gate_fails_on_the_change_and_only_on_it(audit, repo: Path, breached
     result, _, runs = audit("--changed-only", "HEAD~1...HEAD", "--fail-on-gate", "--config", str(gated))
     assert runs == ["fake"]
     assert result == code
+
+
+# -- what the first version of this fix got wrong ----------------------------
+
+
+def test_the_scans_history_does_not_implicate_a_file_that_was_already_edited(
+    repo: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The person's own uncommitted edit is there before and after; nothing touched it."""
+    (repo / "untouched.py").write_text("import json\n", encoding="utf-8")
+
+    def scan_appends(slug, invocation, **_):
+        with (repo / ".secure-code" / "history.jsonl").open("a", encoding="utf-8") as history:
+            history.write("{}\n")
+        return ToolResult(slug=slug, outcome=Outcome.RAN, stdout="[]", exit_code=0)
+
+    monkeypatch.setattr(_analysis, "run", scan_appends)
+    _analysis._run_batches(_Tool(repo, whole=True), repo, (), 60)
+
+
+def test_a_changed_notebook_is_still_linted(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """ruff reads notebooks, so a full audit reports them; an audit of the change must too."""
+    if _runner.locate("ruff") is None:
+        pytest.skip("ruff is not installed here")
+    cell = {"cell_type": "code", "execution_count": None, "id": "a", "metadata": {}, "outputs": [], "source": ["import os\n"]}
+    (repo / "changed.ipynb").write_text(json.dumps(
+        {"cells": [cell], "metadata": {"language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}),
+        encoding="utf-8")
+    monkeypatch.setattr(_analysis, "select_runnable", lambda *_, **__: ([_selected(EVERY_ADAPTER["ruff"])], []))
+
+    def about_the_notebook(only_paths):
+        found = _analysis.analyze(repo, load_config(None), only_paths=only_paths).findings
+        return {repr(f) for f in found if f.path.endswith("changed.ipynb")}
+
+    full = about_the_notebook(None)
+    assert full, "ruff said nothing about the notebook; this comparison would prove nothing"
+    assert about_the_notebook({"changed.ipynb"}) == full
+
+
+@pytest.mark.parametrize("whole", [True, False])
+def test_a_tool_is_credited_only_with_the_languages_that_changed(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, whole: bool,
+) -> None:
+    """A Python change is no evidence that anything examined the C++ beside it."""
+    (repo / "other.cpp").write_text("int main() { return 0; }\n", encoding="utf-8")
+    chosen = Selected(tool={"slug": "fake"}, adapter=_Tool(repo, whole=whole), reads=("python", "cpp"))
+    monkeypatch.setattr(_analysis, "select_runnable", lambda *_, **__: ([chosen], []))
+    monkeypatch.setattr(_analysis, "run", lambda slug, invocation, **_: ToolResult(
+        slug=slug, outcome=Outcome.RAN, stdout="[]", exit_code=0))
+    probe = SimpleNamespace(check=lambda *_: SimpleNamespace(usable=True, version="1", outcome=Outcome.RAN, detail=""))
+
+    def languages(only_paths):
+        found = _analysis.analyze(repo, load_config(None), probe, only_paths=only_paths)
+        return set(next(item for item in found.coverage if item.slug == "fake").languages)
+
+    assert languages({"changed.py"}) == {"python"}
+    assert languages(None) == {"python", "cpp"}
+
+
+@pytest.mark.parametrize("spelling", ["plain", "file-url", "file-url-with-a-space"])
+def test_a_declared_result_about_a_changed_file_is_kept_however_it_spells_the_path(repo: Path, spelling: str) -> None:
+    """SARIF writes locations as URIs, and many tools write absolute `file:///` ones."""
+    name = "a changed.py" if spelling == "file-url-with-a-space" else "changed.py"
+    (repo / name).write_text("import os\n", encoding="utf-8")
+    uri = name if spelling == "plain" else (repo / name).resolve().as_uri()
+    (repo / "out.sarif").write_text(json.dumps({"version": "2.1.0", "runs": [{
+        "tool": {"driver": {"name": "Other"}},
+        "results": [{"ruleId": "R1", "message": {"text": "m"}, "locations": [{"physicalLocation": {
+            "artifactLocation": {"uri": uri}, "region": {"startLine": 1}}}]}]}]}), encoding="utf-8")
+    analysis = _analysis.Analysis(concerns=("all",), languages={"Python": "python"},
+                                  scored_languages=("Python",), only_paths={name})
+    add_pipeline_results(analysis, repo, {"analyzers": {"pipeline_results": [
+        {"path": "out.sarif", "covers": ["style"]}]}})
+    assert len(analysis.findings) == 1

@@ -231,6 +231,17 @@ def test_module_imported_by_nested_conftest_selects_tests_below_that_conftest(
     ]
 
 
+def test_a_helper_between_the_change_and_a_nested_conftest_is_no_distance(tmp_path: Path) -> None:
+    files = {
+        "src/pkg/mod.py": "VALUE = 1\n",
+        "tests/_helper.py": "from pkg import mod\n",
+        "tests/sub/conftest.py": "from _helper import mod\n",
+        "tests/sub/test_one.py": "def test_one(): pass\n",
+        "tests/test_other.py": "def test_other(): pass\n",
+    }
+    assert _select(tmp_path, files, ["src/pkg/mod.py"]) == ["tests/sub/test_one.py"]
+
+
 def test_changed_document_selects_tests_that_list_the_docs_directory(tmp_path: Path) -> None:
     files = {
         "docs/changed.md": "# Changed\n",
@@ -312,3 +323,14 @@ def test_the_shared_fixtures_do_not_load_the_report_builder() -> None:
     imported = module._imports_of(ROOT, "tests/conftest.py")
     assert "maintainability_audit._security_delegate" in imported, "the delegate stub is gone; read this test again"
     assert not imported & {f"maintainability_audit.{name}" for name in ("report", "cli", "mcp_server", "_mcp_gate")}
+
+
+@pytest.mark.parametrize("read", ['Path("README.md").read_text()', 'open("README.md").read()'])
+def test_a_test_that_reads_our_readme_from_the_working_directory_is_selected(tmp_path: Path, read: str) -> None:
+    """pytest runs from the repository root, so a bare relative path is ours too."""
+    files = {
+        "README.md": "# Ours\n",
+        "tests/test_reads_ours.py": f"TEXT = {read}\n",
+        "tests/test_writes_its_own.py": 'def test_x(tmp_path): (tmp_path / "README.md").write_text("# r")\n',
+    }
+    assert _select(tmp_path, files, ["README.md"]) == ["tests/test_reads_ours.py"]

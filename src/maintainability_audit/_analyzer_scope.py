@@ -7,6 +7,7 @@ foreign trees and the operator's excluded paths are dropped here. Split from
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -16,7 +17,24 @@ from ._adapters import Extraction
 from ._discovery import CATALOG_LANGUAGE
 from ._metrics_types import KNOWN_SOURCE_SUFFIXES, Finding
 from ._walk import normalize_source_path
+from .config import read_operator_file, repository_path
+from .git_tools import run_git
 from .metrics import is_excluded
+
+
+def scan_history_name(root: Path) -> str:
+    """The one tracked file the security scan writes beside the analyzers, as git names it."""
+    default = ".secure-code/history.jsonl"
+    name = default
+    try:
+        settings = json.loads(read_operator_file(repository_path(root, None, "secure-code-agent.json")))
+        outputs = settings.get("outputs") if isinstance(settings, dict) else None
+        path = outputs.get("history_path") if isinstance(outputs, dict) else None
+        if isinstance(path, str) and path:
+            name = repository_path(root, path, default).relative_to(root.resolve()).as_posix()
+    except (OSError, ValueError, RuntimeError):
+        pass  # no settings, or unreadable ones: the scan falls back to its default too
+    return run_git(["rev-parse", "--show-prefix"], root, strip=False).removesuffix("\n") + name
 
 
 def changed_languages(paths: set[str]) -> dict[str, str]:

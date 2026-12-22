@@ -608,3 +608,18 @@ def test_a_settings_change_runs_no_tool_for_a_language_the_repository_lacks(
     (inventory,) = seen
     assert inventory.applicable(("python",))
     assert not inventory.applicable(("fortran",))
+
+
+def test_a_scan_that_can_be_cancelled_still_ends_at_its_time_limit(tmp_path: Path) -> None:
+    """A child of the scan's thread is waited on in steps; the whole wait is still limited."""
+    finished = tmp_path / "finished"
+    child = f"import pathlib,time; time.sleep(8); pathlib.Path({str(finished)!r}).touch()"
+    token = _runner.scan_cancelled.set(threading.Event())
+    try:
+        began = time.monotonic()
+        result = _runner.run("scan", _runner.Invocation(argv=(sys.executable, "-c", child)), timeout_seconds=1)
+    finally:
+        _runner.scan_cancelled.reset(token)
+    assert result.outcome is Outcome.TIMED_OUT
+    assert time.monotonic() - began < 6
+    assert not finished.exists()

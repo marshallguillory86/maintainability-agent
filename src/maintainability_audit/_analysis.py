@@ -34,7 +34,14 @@ from ._adapters import (
     set_tool_acquisition,
     silent_failure,
 )
-from ._analyzer_scope import apply_staleness, changed_languages, changed_targets, covered_languages, selection_inventory
+from ._analyzer_scope import (
+    apply_staleness,
+    changed_languages,
+    changed_targets,
+    covered_languages,
+    scan_history_name,
+    selection_inventory,
+)
 from ._analyzer_scope import ours_only as ours_only  # noqa: PLC0414 - re-export
 from ._analyzer_scope import ours_only_extraction as _ours_only_extraction
 from ._built_ins import BUILT_IN_SOURCES
@@ -42,7 +49,6 @@ from ._catalog import CONCERNS, PolicyError, concepts_for, resolve_pool, setting
 from ._discovery import CATALOG_LANGUAGE, discover
 from ._metrics_types import KNOWN_SOURCE_SUFFIXES, Finding, Measurement
 from ._runner import Outcome, Probe, ToolResult, run
-from ._security_delegate import history_name
 from ._selection import Selected, select_runnable
 from .config import acquisition_permitted
 from .git_tools import changed_tracked_paths, tracked_state
@@ -560,7 +566,7 @@ def _run_batches(adapter: Any, root: Path, excludes: Sequence[str],
     results: list[ToolResult] = []
     parsed: list[Extraction] = []
     before = tracked_state(root)
-    history = history_name(root) if before is not None else None
+    history = scan_history_name(root) if before is not None else None
     for invocation in invocations:
         result = run(adapter.slug, invocation, timeout_seconds=timeout)
         results.append(result)

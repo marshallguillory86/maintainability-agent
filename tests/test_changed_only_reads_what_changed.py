@@ -7,6 +7,7 @@ reported as part of the change. The security scan then ran after all of them.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import threading
 from pathlib import Path
@@ -21,6 +22,7 @@ from maintainability_audit._metrics_types import Finding, Measurement
 from maintainability_audit._runner import Outcome, ToolResult
 from maintainability_audit._selection import Selected
 from maintainability_audit._tool_adapters import ADAPTERS
+from maintainability_audit.cli import main
 from maintainability_audit.config import load_config
 from maintainability_audit.report import build_report
 
@@ -231,3 +233,108 @@ def test_a_failure_in_the_security_scan_still_reaches_the_caller(repo: Path, mon
     monkeypatch.setattr(_security_delegate, "run_security_delegate", _delegate(broken))
     with pytest.raises(RuntimeError, match="scan broke"):
         build_report(repo, load_config(None), run_analyzers=False)
+
+
+# -- nothing is dropped without a word --------------------------------------
+
+
+@pytest.fixture
+def audit(monkeypatch: pytest.MonkeyPatch, repo: Path, tmp_path: Path):
+    """Run the command line over one fake whole-tree tool; returns exit code, report and tool runs."""
+    def go(*args: str, output_format: str = "json"):
+        runs = []
+
+        def fake_run(slug, invocation, **_):
+            runs.append(slug)
+            return ToolResult(slug=slug, outcome=Outcome.RAN, stdout="[]", exit_code=0)
+
+        chosen = _selected(_Tool(repo, whole=True))
+        monkeypatch.setattr(_analysis, "run", fake_run)
+        monkeypatch.setattr(_analysis, "select_runnable", lambda *_, **__: ([chosen], []))
+        monkeypatch.setattr(_analysis.Probe, "check", lambda *_: SimpleNamespace(
+            usable=True, version="1", outcome=Outcome.RAN, detail=""))
+        out = tmp_path / f"report.{output_format}"
+        code = main(["--root", str(repo), "--analyzers", "--format", output_format, "--output", str(out), *args])
+        return code, out.read_text(encoding="utf-8"), runs
+    return go
+
+
+def _commit(repo: Path, message: str = "change") -> None:
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", message)
+
+
+def test_the_report_counts_what_it_left_out_by_tool(audit, repo: Path) -> None:
+    """A change can cause a finding in a file it does not touch. Hiding that is not honest."""
+    (repo / "changed.py").write_text("import sys\n", encoding="utf-8")
+    _commit(repo)
+    _, text, _ = audit("--changed-only", "HEAD~1...HEAD")
+    report = json.loads(text)
+    assert {Path(f["path"]).name for f in report["analyzer_findings"]} == {"changed.py"}
+    (row,) = [r for r in report["analyzer_coverage"]["by_outcome"]["ran"] if r["tool"] == "fake"]
+    assert row["findings_outside_change"] == 1
+
+
+@pytest.mark.parametrize("output_format", ["markdown", "html"])
+def test_a_reader_is_told_what_was_left_out_and_how_to_see_it(audit, repo: Path, output_format: str) -> None:
+    (repo / "changed.py").write_text("import sys\n", encoding="utf-8")
+    _commit(repo)
+    _, text, _ = audit("--changed-only", "HEAD~1...HEAD", output_format=output_format)
+    (line,) = [part for part in text.splitlines() if "did not touch" in part]
+    assert "fake" in line and "1" in line and "full audit" in line
+
+
+def test_a_full_audit_claims_to_have_left_nothing_out(audit) -> None:
+    """Covers existing behaviour: the sentence is about a change, so a full audit has none."""
+    _, text, _ = audit(output_format="markdown")
+    assert "did not touch" not in text
+
+
+# -- a file that is gone is a change ----------------------------------------
+
+
+def test_a_change_that_only_deletes_still_runs_the_whole_tree_tools(audit, repo: Path) -> None:
+    """Deleting the last caller is how code becomes dead."""
+    (repo / "changed.py").unlink()
+    _commit(repo)
+    _, text, runs = audit("--changed-only", "HEAD~1...HEAD")
+    assert runs == ["fake"]
+    (row,) = [r for r in json.loads(text)["analyzer_coverage"]["by_outcome"]["ran"] if r["tool"] == "fake"]
+    assert row["findings_outside_change"] == 1
+
+
+def test_a_file_renamed_out_of_the_language_is_a_change_to_it(audit, repo: Path) -> None:
+    """Covers existing behaviour: git names only the new path of a rename; the Python file that went away must count."""
+    _git(repo, "mv", "changed.py", "changed.txt")
+    _commit(repo)
+    _, _, runs = audit("--changed-only", "HEAD~1...HEAD")
+    assert runs == ["fake"]
+
+
+def test_a_tool_that_reads_one_file_at_a_time_is_never_handed_a_deleted_one(analyze_with, repo: Path) -> None:
+    (repo / "changed.py").unlink()
+    analysis, runs = analyze_with(whole=False, only_paths={"changed.py"})
+    assert runs == []
+    assert next(i for i in analysis.coverage if i.slug == "fake").outcome == "not-applicable"
+
+
+# -- the gate judges the same change ----------------------------------------
+
+
+@pytest.mark.parametrize(("breached", "code"), [("changed.py", 1), ("untouched.py", 0)])
+def test_the_gate_fails_on_the_change_and_only_on_it(audit, repo: Path, breached: str, code: int) -> None:
+    """Covers existing behaviour: a whole-tree tool reports both files, and moves the gate for neither."""
+    gated = repo / "maintainability-agent.json"
+    gated.write_text(json.dumps({"hard_gates": {"fail_on_function_failures": True}}), encoding="utf-8")
+    _commit(repo, "gate long functions")
+    long_function = "def f():\n" + "    x = 1\n" * 200
+    if breached == "untouched.py":
+        (repo / breached).write_text(long_function, encoding="utf-8")
+        _commit(repo, "before")
+        (repo / "changed.py").write_text("import sys\n", encoding="utf-8")
+    else:
+        (repo / breached).write_text(long_function, encoding="utf-8")
+    _commit(repo)
+    result, _, runs = audit("--changed-only", "HEAD~1...HEAD", "--fail-on-gate", "--config", str(gated))
+    assert runs == ["fake"]
+    assert result == code

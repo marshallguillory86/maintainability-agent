@@ -8315,26 +8315,34 @@ and what they said about untouched files was reported as part of the change. On
 a six-file change here, 4,472 of 4,504 analyzer findings were about files the
 change did not touch. Their readings could also move individual scores. The
 README promises to "audit the diff".</p>
-<p>Closed on 2026-12-22: a tool that judges one file at a time is handed only the
-changed files. A tool whose findings depend on other files still reads the whole
-tree. Either way only readings about changed files are kept, and the report says
-how many findings were left out, by tool, and that a full audit lists them.
+<p>Closed on 2026-12-22: a tool that is handed a file list in a full audit is handed
+only the changed files. Every other tool runs exactly as in a full audit. Either
+way only readings about changed files are kept, and the report says how many
+findings were left out, by tool, and that a full audit lists them.
 Deleted files and both names of a rename count as changes. The security scan
 runs beside the analyzers. <code>--fail-on-gate</code> never read analyzer findings and
 still does not.</p>
 <p>Measured on that change, one run each on the same busy machine: 79.3 s before,
-43.1 s after, with the same 32 findings on the changed files.</p>
+48.3 s after, with the same 32 findings on the changed files.</p>
 <p>A review before release found four gaps in the first version, fixed with a test
 each: a person's own uncommitted edit was blamed on an analyzer, file kinds such
 as notebooks were skipped, a tool was credited with languages the change did not
 touch, and <code>file:///</code> SARIF locations matched no file. It found two in D261: a
 nested conftest reached through a helper, and a root file read by a bare
 relative path, selected no test.</p>
+<p>The code review of the pull request then found nine more in D262. Five had one
+cause: the first version handed changed files to tools that find their own,
+which overrode their excludes and file kinds and needed a table of what each
+tool reads. That is removed rather than patched. The other four were a clone
+whose changed side was named second, results from another machine's checkout,
+a scan history kept elsewhere, and a failed audit waiting for the scan. Each has
+a test that failed first.</p>
 <p><em>Closing tests:</em> test_only_what_changed_is_reported_whatever_the_tool_read,
 test_the_report_counts_what_it_left_out_by_tool,
 test_a_reader_is_told_what_was_left_out_and_how_to_see_it,
 test_no_reading_of_a_changed_file_is_lost,
-test_a_tool_that_reads_one_file_at_a_time_is_never_handed_a_deleted_one and
+test_a_tool_that_finds_its_own_files_runs_exactly_as_in_a_full_audit,
+test_a_tool_that_is_handed_a_file_list_is_never_handed_a_deleted_one and
 test_the_security_scan_runs_beside_the_analyzers in
 tests/test_changed_only_reads_what_changed.py.</p>
 <p><em>Mutation:</em> the tests were committed first and failed before the fix.</p>

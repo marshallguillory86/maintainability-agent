@@ -20,13 +20,15 @@ Defects only.
   every external analyzer read the whole repository, and listed what they said
   about files the change never touched. It now reports findings and
   measurements for changed files only, and says how many findings it left out,
-  by tool; a full audit lists them. Expect shorter changed-only reports, and
-  scores that untouched files no longer move. Deleted files and both names of
+  by tool; a full audit lists them. A copied block is reported when either side
+  of it changed, and a finding that names no file is kept. Expect shorter
+  changed-only reports, and scores that untouched files no longer move. Deleted files and both names of
   a rename count as changes.
-- **It is faster (D262).** Tools that judge one file at a time read only the
-  changed files, and the security scan runs beside the analyzers, on full
-  audits too. A six-file change to this repository went from 79 s to 43 s, one
-  run each on the same busy machine.
+- **It is faster (D262).** Tools that are handed a list of files get only the
+  changed ones, and the security scan runs beside the analyzers, on full audits
+  too. A six-file change to this repository went from 79 s to 48 s, one run
+  each on the same busy machine. An audit that fails no longer waits for the
+  security scan.
 - **An analyzer is no longer blamed for an edit of your own (D262).** With an
   uncommitted edit in the tree, a change to another tracked file during the
   audit could name the wrong file as modified.

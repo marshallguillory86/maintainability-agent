@@ -9600,9 +9600,37 @@ tests/test_a_quoted_marker_is_not_a_skip.py.
 
 *Mutation:* the tests were committed first and failed before the fix.
 
+### D261 — Closed: a small change ran the whole suite at a push (High)
+
+Found on 2026-12-22 on a five-file change to pins and documents: it ran all 376
+test files in 14 min 57 s, on 16 workers. A change to one module selected all
+376 for the median module, and 9 of the last 14 merges had done the same. Where
+the machine-wide hook is installed, each push also ran the gate twice.
+
+The cause is one design fault. The selector took "imports it, at any distance"
+to mean "tests it", and an automatic fixture in `tests/conftest.py` imported the
+report builder, so every test depended on 104 of the 156 modules. D244 and D245
+corrected what the same selector missed; neither asked how much it selected.
+
+Closed on 2026-12-22: each changed module selects the nearest level of tests
+that import it, a median of 4 files. The fixture stubs the security delegate at
+its own module, which both callers now go through. The gate uses four workers.
+No change runs the full suite at a push; the required pull request check does
+(Decision 25). The second hook is removed.
+
+*Closing tests:* test_the_nearest_tests_are_selected_and_the_distant_ones_are_left_to_ci,
+test_a_change_to_one_file_of_this_repository_stays_small,
+test_every_module_of_this_repository_still_reaches_a_test and
+test_no_single_change_runs_the_whole_suite_at_a_push in
+tests/test_affected_tests.py, and
+test_no_test_starts_a_real_security_scan_unless_it_asks in
+tests/test_suite_isolation.py.
+
+*Mutation:* the selection tests were committed first and failed before the fix.
+
 ## Disposition
 
-**Every entry is closed.** D259 and D260 closed on 2026-12-07: excluded files stay out of the external analyzers' findings, and skip text inside a string is not a skip. D258 closed on 2026-12-07: the one workflow that took typed input, beside a secret, is removed. D257 closed on 2026-12-07: an exclusion for `.git/` also hid `.github/` from Checkov, so no workflow was scanned. On 2026-12-06 the operator reopened the stopped project for its open defects only ("fix the open defects"). D256 closed: the scorer sums with `math.fsum`, so one corpus row reads 3.4 on Python 3.11 and 3.12 alike, where 3.11 read 3.3. D253 closed: a calibration row measured off the tag carries the `+dev` label. D252 closed: the unpaired-hotspot characterization now reaches its cap, and a test holds it there.
+**Every entry is closed.** D261 closed on 2026-12-22: a push runs the tests nearest its change, not the whole suite. D259 and D260 closed on 2026-12-07: excluded files stay out of the external analyzers' findings, and skip text inside a string is not a skip. D258 closed on 2026-12-07: the one workflow that took typed input, beside a secret, is removed. D257 closed on 2026-12-07: an exclusion for `.git/` also hid `.github/` from Checkov, so no workflow was scanned. On 2026-12-06 the operator reopened the stopped project for its open defects only ("fix the open defects"). D256 closed: the scorer sums with `math.fsum`, so one corpus row reads 3.4 on Python 3.11 and 3.12 alike, where 3.11 read 3.3. D253 closed: a calibration row measured off the tag carries the `+dev` label. D252 closed: the unpaired-hotspot characterization now reaches its cap, and a test holds it there.
 
 D254 and D255 closed on 2026-12-05, before the JavaScript reader merged: an unclosed regex stalled the audit for minutes, and re-bound names, template reads and braces in substitution strings made stated expectations look computed.
 

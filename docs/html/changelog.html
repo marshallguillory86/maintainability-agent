@@ -568,6 +568,12 @@ stands, read the <a href="readme.html">README</a>; if you want what is coming, t
 <li>The pinned analyzer pool is refreshed: mypy 2.5.0, pylint 4.2.1, ruff 0.17.8,
   and three of their dependencies (#339). CI installs these versions; the
   package does not require them.</li>
+<li><strong>A push runs the tests nearest its change (D261).</strong> For contributors: the
+  pre-push gate had come to run the whole suite for most one-file changes. It
+  now runs a few files, on four workers, and the full suite runs in the
+  required check on every pull request (Decision 25).</li>
+<li>The composite action and this repository's workflows use GitHub Actions
+  releases that run on Node.js 24, because GitHub is retiring Node.js 20.</li>
 </ul>
 <h2 id="533-2026-12-07">5.3.3 - 2026-12-07</h2>
 <p>Defects only.</p>

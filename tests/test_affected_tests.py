@@ -52,28 +52,54 @@ def test_changed_python_module_selects_direct_importers(tmp_path: Path) -> None:
     assert _select(tmp_path, files, ["src/pkg/mod.py"]) == ["tests/test_direct.py"]
 
 
-def test_changed_python_module_selects_transitive_importers_with_absolute_imports(
-    tmp_path: Path,
-) -> None:
+def test_the_nearest_tests_are_selected_and_the_distant_ones_are_left_to_ci(tmp_path: Path) -> None:
+    """A push runs the tests nearest the change; the pull request runs them all."""
     files = {
         "src/pkg/leaf.py": "VALUE = 1\n",
         "src/pkg/middle.py": "from pkg import leaf\n",
-        "tests/test_transitive.py": "from pkg import middle\n",
-        "tests/test_other.py": "def test_other(): pass\n",
+        "tests/test_leaf.py": "from pkg import leaf\n",
+        "tests/test_middle.py": "from pkg import middle\n",
     }
-    assert _select(tmp_path, files, ["src/pkg/leaf.py"]) == ["tests/test_transitive.py"]
+    assert _select(tmp_path, files, ["src/pkg/leaf.py"]) == ["tests/test_leaf.py"]
 
 
-def test_changed_python_module_selects_transitive_importers_with_relative_imports(
-    tmp_path: Path,
+@pytest.mark.parametrize("statement", ["from pkg import leaf", "from . import leaf"])
+def test_a_module_no_test_imports_selects_the_nearest_tests_through_its_importers(
+    tmp_path: Path, statement: str,
 ) -> None:
+    """No change goes untested here because nobody wrote it a test of its own."""
     files = {
         "src/pkg/leaf.py": "VALUE = 1\n",
-        "src/pkg/middle.py": "from . import leaf\n",
-        "tests/test_transitive.py": "from pkg import middle\n",
-        "tests/test_other.py": "def test_other(): pass\n",
+        "src/pkg/middle.py": f"{statement}\n",
+        "src/pkg/outer.py": "from pkg import middle\n",
+        "tests/test_middle.py": "from pkg import middle\n",
+        "tests/test_outer.py": "from pkg import outer\n",
     }
-    assert _select(tmp_path, files, ["src/pkg/leaf.py"]) == ["tests/test_transitive.py"]
+    assert _select(tmp_path, files, ["src/pkg/leaf.py"]) == ["tests/test_middle.py"]
+
+
+def test_each_changed_module_finds_its_own_nearest_tests(tmp_path: Path) -> None:
+    """One well-tested file must not hide that another in the same change has none nearby."""
+    files = {
+        "src/pkg/tested.py": "VALUE = 1\n",
+        "src/pkg/untested.py": "VALUE = 1\n",
+        "src/pkg/user.py": "from pkg import untested\n",
+        "tests/test_tested.py": "from pkg import tested\n",
+        "tests/test_user.py": "from pkg import user\n",
+    }
+    assert _select(tmp_path, files, ["src/pkg/tested.py", "src/pkg/untested.py"]) == [
+        "tests/test_tested.py", "tests/test_user.py"]
+
+
+def test_a_test_helper_passes_the_change_on_to_the_tests_that_use_it(tmp_path: Path) -> None:
+    files = {
+        "src/pkg/leaf.py": "VALUE = 1\n",
+        "tests/_helper.py": "from pkg import leaf\n",
+        "tests/test_direct.py": "from pkg import leaf\n",
+        "tests/test_through_helper.py": "from _helper import leaf\n",
+    }
+    assert _select(tmp_path, files, ["src/pkg/leaf.py"]) == [
+        "tests/test_direct.py", "tests/test_through_helper.py"]
 
 
 def test_unrelated_test_is_not_selected(tmp_path: Path) -> None:
@@ -232,3 +258,69 @@ def test_changed_document_selects_tests_that_list_the_docs_directory(tmp_path: P
         "tests/test_docs_links.py",
         "tests/test_rendered_docs.py",
     ]
+
+
+def test_a_changed_document_does_not_select_tests_that_read_another_one(tmp_path: Path) -> None:
+    """`ROOT / "docs" / "other.md"` names the folder and reads one other file."""
+    files = {
+        "docs/changed.md": "# Changed\n",
+        "docs/other.md": "# Other\n",
+        "tests/test_reads_other.py": 'TEXT = (ROOT / "docs" / "other.md").read_text()\n',
+        "tests/test_reads_changed.py": 'TEXT = (ROOT / "docs" / "changed.md").read_text()\n',
+        "tests/test_sweeps_a_constant.py": 'DOCS = ROOT / "docs"\nALL = sorted(DOCS.rglob("*.md"))\n',
+    }
+    assert _select(tmp_path, files, ["docs/changed.md"]) == [
+        "tests/test_reads_changed.py", "tests/test_sweeps_a_constant.py"]
+
+
+def test_a_changed_readme_does_not_select_tests_that_write_their_own(tmp_path: Path) -> None:
+    files = {
+        "README.md": "# Ours\n",
+        "tests/test_fixture.py": 'def test_x(tmp_path): (tmp_path / "README.md").write_text("# r")\n',
+        "tests/test_reads_ours.py": 'ROOT = Path(__file__).parents[1]\nTEXT = (ROOT / "README.md").read_text()\n',
+    }
+    assert _select(tmp_path, files, ["README.md"]) == ["tests/test_reads_ours.py"]
+
+
+def _sources() -> list[str]:
+    found = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "src").rglob("*.py"))
+    assert found, "no source modules; this check would prove nothing"
+    return found
+
+
+def test_a_change_to_one_file_of_this_repository_stays_small() -> None:
+    """The gate runs what a change needs, measured on every module there is.
+
+    It once ran all 376 test files for the median module, because one automatic
+    fixture in conftest.py imported the report builder and, through it, most of
+    the package. A shared import like that fails here.
+    """
+    module = _affected_tests()
+    total = len(list((ROOT / "tests").rglob("test_*.py")))
+    counts = {rel: len(module.select([rel], ROOT)) for rel in _sources()}
+    median = sorted(counts.values())[len(counts) // 2]
+    assert median <= total * 0.05, f"the median module selects {median} of {total} test files"
+    wide = sorted(rel for rel, count in counts.items() if count > total * 0.10)
+    assert len(wide) <= len(counts) * 0.08, f"these select more than a tenth of the suite: {wide}"
+
+
+def test_every_module_of_this_repository_still_reaches_a_test() -> None:
+    """Small must not mean none: an entry point has a test, however far away."""
+    module = _affected_tests()
+    exempt = {"src/maintainability_audit/__main__.py"}  # run as a child process, by package name
+    assert [rel for rel in _sources() if rel not in exempt and not module.select([rel], ROOT)] == []
+
+
+@pytest.mark.parametrize("document", ["docs/roadmap.md", "docs/html/roadmap.html", "CHANGELOG.md"])
+def test_a_document_change_in_this_repository_stays_small(document: str) -> None:
+    assert (ROOT / document).is_file()
+    total = len(list((ROOT / "tests").rglob("test_*.py")))
+    assert 0 < len(_affected_tests().select([document], ROOT)) <= total * 0.10
+
+
+def test_the_shared_fixtures_do_not_load_the_report_builder() -> None:
+    """conftest runs for every test, so what it imports, every test depends on."""
+    module = _affected_tests()
+    imported = module._imports_of(ROOT, "tests/conftest.py")
+    assert "maintainability_audit._security_delegate" in imported, "the delegate stub is gone; read this test again"
+    assert not imported & {f"maintainability_audit.{name}" for name in ("report", "cli", "mcp_server", "_mcp_gate")}

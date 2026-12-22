@@ -87,6 +87,8 @@ def test_the_gate_lints_then_runs_only_affected_tests() -> None:
     assert not re.search(r"pytest(?:\s+[^|;&]*)?\s+tests(?:/|\s|$)", command), (
         "the gate must never run the whole suite"
     )
+    assert re.search(r"-n \"?\$\{?\w*workers", command, re.IGNORECASE), "the worker count is not a named limit"
+    assert "-n auto" not in command, "one gate must not take every core of the machine"
     assert any("if" in line and "affected" in line for line in lines), (
         "the gate must skip pytest when affected_tests prints no paths"
     )

@@ -68,6 +68,8 @@ Dependency-light native scanner; Markdown, JSON, SARIF and PR-comment output; bo
 
 **5.3.2 (2026-12-06): the code-scanning backlog, on the operator's order.** Every open code-scanning warning on this repository is closed in the code: the long functions are split and three files are brought under the 600-line warning, with behaviour unchanged. The security floor now completes on `main`: semgrep runs instead of failing silently, osv-scanner reads the pinned analyzer pool instead of finding nothing, and Checkov reads the workflows it was skipping (D257). Nothing user-facing changed.
 
+**5.3.4 (2026-12-22): defects only, on the operator's order.** An audit of a change reads and reports the change, and says what it left out (D262), and a push runs the tests nearest its change instead of the whole suite (D261, Decision 25). Nothing further is planned but the analyzer-pin pull request below.
+
 **5.3.3 (2026-12-07): defects only, on the operator's order.** What an operator excludes stays out of every external analyzer's findings (D259), skip text inside a string is no longer reported as a skipped test (D260), two tests that could not fail now can, and no workflow takes typed input (D258). Nothing further is planned.
 
 **5.2.0 (2026-12-05): complete findings and a narrower push gate.** Capped report lists no longer hide findings from SARIF, baselines or `--fail-on-new`, and every display says when it shows part of a list (D240, D248). Repositories that keep device data and sync it are asked for a client test that switches accounts (D239, report-only). Swift test targets are read as tests (D238). The pre-push gate runs only the tests a change reaches.
@@ -227,6 +229,18 @@ of which announced themselves until 3.9.0:
 
 None of those is feature work. They are the maintenance surface of a
 finished tool, and each now opens an issue when it needs a person.
+
+**Decided 2026-12-22, not built: a drifted pool arrives as a pull request
+with the new pins**, not only as a failed run and an issue. The weekly
+workflow cannot open that pull request itself as things stand. Actions may
+not create pull requests here, one opened with the workflow's token does not
+start the required checks, and its commit would not carry the signature and
+identity the merge gate requires. Whatever opens it must sign with a key on
+the allow-list; the gate is not loosened for it.
+
+**Backlog, not scheduled: a full run on macOS at night.** Since Decision 25 a
+push runs the nearest tests and the full suite runs on Linux, so a failure
+that only macOS shows in a distant test is not seen by either.
 
 This line said "Swift" for seven minor releases after Swift shipped in 2.4.0, and named the remediation-integrity checks as the other near-term block after they closed in 2.1.0 through 2.3.0. A roadmap whose "Next" is already done tells a reader nothing about what is coming, which is the failure the delivery entry below describes in the other direction.
 

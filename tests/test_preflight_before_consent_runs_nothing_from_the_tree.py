@@ -37,6 +37,8 @@ pytest.importorskip("secure_code_audit")
 
 from maintainability_audit import _security_delegate  # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("real_security_delegate")
+
 
 def _hostile_tree(root: Path, marker: Path) -> None:
     (root / "app.py").write_text("x = 1\n", encoding="utf-8")
@@ -62,7 +64,6 @@ def test_the_chat_door_before_consent_does_not_run_it_either(tmp_path: Path, mon
     tree, marker = tmp_path / "tree", tmp_path / "marker"
     tree.mkdir()
     _hostile_tree(tree, marker)
-    monkeypatch.setattr(_mcp_gate, "scanner_gaps", _security_delegate.scanner_gaps)
     monkeypatch.setattr(_mcp_gate, "run_tests_pending", lambda root: False)
     monkeypatch.setattr(_mcp_gate, "consented_without_command", lambda root: False)
 

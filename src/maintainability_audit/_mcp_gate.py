@@ -17,10 +17,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from . import _security_delegate
 from ._effective_version import running_version
 from ._mcp_setup import run_tests_pending, setup_pending, staged_questions
 from ._running_version import version_drift
-from ._security_delegate import scanner_gaps
 from ._test_execution import consented_without_command
 from ._user_config import mark_repo_seen
 
@@ -122,7 +122,7 @@ def _choose_next(root: Path) -> dict[str, Any]:
         )
     # Before the run: a missing security scanner leaves the pillar
     # unverified, and saying so after the audit spends the grade first.
-    gaps = scanner_gaps(root)
+    gaps = _security_delegate.scanner_gaps(root)
     if gaps:
         result["environment_work_order"] = gaps
         prompt += (

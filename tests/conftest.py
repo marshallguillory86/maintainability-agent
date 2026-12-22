@@ -114,25 +114,13 @@ def _security_delegate_is_stubbed(request, monkeypatch):
     """
     if "real_security_delegate" in request.fixturenames:
         return
-    from maintainability_audit import report as report_module
+    from maintainability_audit import _security_delegate
 
-    try:
-        from maintainability_audit._security_delegate import DelegateRun
-    except ImportError:  # a base that predates D177
-        return
+    def skipped(root, **kwargs):
+        return _security_delegate.DelegateRun(None, "secure-code-agent is not run by the test suite")
 
-    from maintainability_audit import _mcp_gate
-
-    # The preflight the chat door runs before an audit is the same child.
-    monkeypatch.setattr(_mcp_gate, "scanner_gaps", lambda root, **_: [], raising=False)
-    monkeypatch.setattr(
-        report_module, "run_security_delegate",
-        lambda root, **_: DelegateRun(None, "secure-code-agent is not run by the test suite"),
-        # A base that predates D177 has no such name; the falsifier prover
-        # runs these tests there, and a fixture that raised would turn every
-        # proof into an import error instead of the assertion it is.
-        raising=False,
-    )
+    monkeypatch.setattr(_security_delegate, "scanner_gaps", lambda root, **_: [])
+    monkeypatch.setattr(_security_delegate, "run_security_delegate", skipped)
 
 
 @pytest.fixture

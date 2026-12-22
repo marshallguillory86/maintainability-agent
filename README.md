@@ -8,7 +8,7 @@
 [![Self-audit](https://img.shields.io/github/actions/workflow/status/marshallguillory86/maintainability-agent/maintainability.yml?branch=main&label=self-audit)](https://github.com/marshallguillory86/maintainability-agent/actions/workflows/maintainability.yml)
 [![Downloads](https://img.shields.io/pypi/dm/maintainability-agent)](https://pypistats.org/packages/maintainability-agent)
 
-**See it:** [an example HTML report](https://maintainability-agent.techportfolio.monster/example-report.html), this repository audited by itself at 5.3.3 ·
+**See it:** [an example HTML report](https://maintainability-agent.techportfolio.monster/example-report.html), this repository audited by itself at 5.3.4 ·
 [the documentation, rendered](https://maintainability-agent.techportfolio.monster/html/)
 
 ![maintainability-agent — a deterministic audit whose output is a bounded work order for your AI coding agent: fix exactly these findings, refactor nothing else](https://raw.githubusercontent.com/marshallguillory86/maintainability-agent/main/docs/cover.png)
@@ -16,7 +16,7 @@
 **A deterministic, offline maintainability audit whose output is a _bounded
 work order_ for an AI coding agent** — a copy-paste prompt, per finding, that
 says *fix exactly these and refactor nothing else*. Chat-primary; CLI for CI.
-Version **5.3.3**.
+Version **5.3.4**.
 
 **Status: finished, not under active development.** 5.3.0 is the last
 planned feature release. The tool is complete for the job it claims; defects
@@ -176,9 +176,8 @@ which is what lets its verdict count as evidence. Since 2.1.0 the work order is
 itself checked — scope conformance, a dimension ratchet, and an attestation
 record — and those checks read a diff's **shape**, never whether it works.
 
-The full argument, including what this deliberately does not compete on:
-[why this exists](docs/why-this-exists.md) and
-[philosophy](docs/philosophy.md).
+The full argument, including what this deliberately does not compete on: [why
+this exists](docs/why-this-exists.md) and [philosophy](docs/philosophy.md).
 
 ## Install
 
@@ -250,9 +249,8 @@ diff; on a change too small to support a rate, the estimate and grade are
 withheld and the scope is named as the reason.
 
 **Hold the code a change touches to a stricter bar.** `policy.changed_code` in
-`maintainability-agent.json` sets tighter function limits for what a change
-adds or alters, so a team can gate new work without first fixing every old
-function:
+`maintainability-agent.json` sets tighter function limits for what a change adds
+or alters, so a team can gate new work without first fixing every old function:
 
 ```json
 "policy": {"changed_code": {"max_function_lines": 40, "max_complexity": 10}}
@@ -441,11 +439,10 @@ why COBOL's external tier is empty:
 Any combination of: `maintainability-report.md` (or a single-file HTML report,
 or the report dictionary on stdout with `--format json`),
 `maintainability-remediation-prompt.md` (the bounded prompt),
-`maintainability-pr-comment.md`, `maintainability.sarif` (2.1.0, for GitHub
-Code Scanning), `maintainability-baseline.json` (for `--fail-on-new`
-incremental adoption), and per-tool agent instruction files
-(`AGENTS.md`, `CLAUDE.md`, Cursor/Copilot/Windsurf rules) via
-`--init-agent-standards`.
+`maintainability-pr-comment.md`, `maintainability.sarif` (2.1.0, for GitHub Code
+Scanning), `maintainability-baseline.json` (for `--fail-on-new` incremental
+adoption), and per-tool agent instruction files (`AGENTS.md`, `CLAUDE.md`,
+Cursor/Copilot/Windsurf rules) via `--init-agent-standards`.
 
 **The report is the complete work order.** The HTML and Markdown reports carry
 the whole backlog — every finding with a self-contained, deterministic
@@ -517,13 +514,12 @@ maintainability-agent --install-skill        # writes ~/.claude/skills
 
 `maintainability-agent --update` upgrades the install to the newest release —
 never a downgrade — re-syncs the skill, and stops any MCP server still on an
-older version that is not mid-audit, so the host starts the new one on its
-next call; `maintainability-agent --install-updater` runs it hourly (macOS launch
+older version that is not mid-audit, so the host starts the new one on its next
+call; `maintainability-agent --install-updater` runs it hourly (macOS launch
 agent). Run `--install-skill` by hand after any other upgrade — a drifted skill
-teaches agents a dead workflow,
-so a differing installed copy is refused with the list of differences. Per-host
-install destinations, and `--init-agent-standards` for always-on guidance
-instead of an invokable skill:
+teaches agents a dead workflow, so a differing installed copy is refused with
+the list of differences. Per-host install destinations, and
+`--init-agent-standards` for always-on guidance instead of an invokable skill:
 [docs/ide-agent-integration.md](docs/ide-agent-integration.md#invokable-skill--slash-command).
 
 ## GitHub Action
@@ -531,7 +527,7 @@ instead of an invokable skill:
 This repo ships `action.yml`, usable as a composite action:
 
 ```yaml
-- uses: marshallguillory86/maintainability-agent@v5.3.3
+- uses: marshallguillory86/maintainability-agent@v5.3.4
   with:
     config: maintainability-agent.json
     changed-only: main...HEAD

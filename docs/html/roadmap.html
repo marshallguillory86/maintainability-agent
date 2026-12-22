@@ -90,6 +90,7 @@ partial coverage that is the truth about what ran.</p>
 <p><strong>5.3.0 (2026-12-05): the last planned feature release.</strong> JavaScript and TypeScript tests are read for computed expectations (Decision 19). A checkout off its release tag reports <code>&lt;version&gt;+dev.&lt;short sha&gt;</code> and keeps its scores out of the release's history (D249, D250, D251). This repository's self-audit skips <code>tools/experiments</code>. After 5.3.0 the tool is finished and not under active development: defects are recorded in the register and the scheduled maintenance checks keep running.</p>
 <p><strong>5.3.1 (2026-12-06): defects only, on the operator's order.</strong> A score no longer depends on the Python version: the scorer sums exactly, so one calibration corpus repository reads 3.4 on Python 3.11 as it already did on 3.12, where 3.11 read 3.3 (D256). Calibration rows measured off the release tag carry the <code>+dev</code> label (D253), and the unpaired-hotspot characterization now reaches the cap it pins (D252). Nothing else changed, and the project stays stopped.</p>
 <p><strong>5.3.2 (2026-12-06): the code-scanning backlog, on the operator's order.</strong> Every open code-scanning warning on this repository is closed in the code: the long functions are split and three files are brought under the 600-line warning, with behaviour unchanged. The security floor now completes on <code>main</code>: semgrep runs instead of failing silently, osv-scanner reads the pinned analyzer pool instead of finding nothing, and Checkov reads the workflows it was skipping (D257). Nothing user-facing changed.</p>
+<p><strong>5.3.4 (2026-12-22): defects only, on the operator's order.</strong> An audit of a change reads and reports the change, and says what it left out (D262), and a push runs the tests nearest its change instead of the whole suite (D261, Decision 25). Nothing further is planned but the analyzer-pin pull request below.</p>
 <p><strong>5.3.3 (2026-12-07): defects only, on the operator's order.</strong> What an operator excludes stays out of every external analyzer's findings (D259), skip text inside a string is no longer reported as a skipped test (D260), two tests that could not fail now can, and no workflow takes typed input (D258). Nothing further is planned.</p>
 <p><strong>5.2.0 (2026-12-05): complete findings and a narrower push gate.</strong> Capped report lists no longer hide findings from SARIF, baselines or <code>--fail-on-new</code>, and every display says when it shows part of a list (D240, D248). Repositories that keep device data and sync it are asked for a client test that switches accounts (D239, report-only). Swift test targets are read as tests (D238). The pre-push gate runs only the tests a change reaches.</p>
 <h2 id="adr-001-is-finished">ADR 001 is finished</h2>
@@ -244,6 +245,16 @@ of which announced themselves until 3.9.0:</p>
 </ul>
 <p>None of those is feature work. They are the maintenance surface of a
 finished tool, and each now opens an issue when it needs a person.</p>
+<p><strong>Decided 2026-12-22, not built: a drifted pool arrives as a pull request
+with the new pins</strong>, not only as a failed run and an issue. The weekly
+workflow cannot open that pull request itself as things stand. Actions may
+not create pull requests here, one opened with the workflow's token does not
+start the required checks, and its commit would not carry the signature and
+identity the merge gate requires. Whatever opens it must sign with a key on
+the allow-list; the gate is not loosened for it.</p>
+<p><strong>Backlog, not scheduled: a full run on macOS at night.</strong> Since Decision 25 a
+push runs the nearest tests and the full suite runs on Linux, so a failure
+that only macOS shows in a distant test is not seen by either.</p>
 <p>This line said "Swift" for seven minor releases after Swift shipped in 2.4.0, and named the remediation-integrity checks as the other near-term block after they closed in 2.1.0 through 2.3.0. A roadmap whose "Next" is already done tells a reader nothing about what is coming, which is the failure the delivery entry below describes in the other direction.</p>
 <h2 id="language-adapters">Language adapters</h2>
 <p>The cadence is <strong>one language per minor release, never a batch</strong> — five were written that way between 1.1.0 and 1.6.0, and the reason is that each one has to earn its claim separately.</p>

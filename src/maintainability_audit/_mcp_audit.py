@@ -247,7 +247,7 @@ def _run_audit(root: Path, authorized_roots: tuple[Path, ...], config_path: str 
     target = report_target(root, authorized_roots, format, output_path,
                            reserved=_artifact_paths(root, config, baseline_path))
     revspec = validate_revspec(changed_only)
-    only_paths = changed_paths(root, revspec) if revspec else None
+    only_paths = changed_paths(root, revspec, both_names=True) if revspec else None
     if run_analyzers is None:
         run_analyzers = analyzers_run_default(config)
     report = build_report(

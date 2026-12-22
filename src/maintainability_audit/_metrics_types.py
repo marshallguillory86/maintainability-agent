@@ -520,3 +520,4 @@ class Finding:
     message: str
     tool: str
     rule: str | None = None
+    other_location: tuple[str, int | None] | None = None

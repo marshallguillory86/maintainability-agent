@@ -246,6 +246,42 @@ def _subprocess_spawns(tree: ast.AST) -> list[ast.Call]:
     return calls_reaching(tree, aliases, direct, SPAWN_CALLS)
 
 
+def _has_a_timeout(call: ast.Call) -> bool:
+    timeout = next((kw.value for kw in call.keywords if kw.arg == "timeout"), None)
+    return timeout is not None and not (isinstance(timeout, ast.Constant) and timeout.value is None)
+
+
+def _is_bounded(tree: ast.AST, spawn: ast.Call) -> bool:
+    """`run` takes its limit itself; `Popen` takes none, only the waits on it do."""
+    name = spawn.func.attr if isinstance(spawn.func, ast.Attribute) else getattr(spawn.func, "id", "")
+    if name != "Popen":
+        return _has_a_timeout(spawn)
+    around = [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+              and any(inner is spawn for inner in ast.walk(node))]
+    if not around:
+        return False
+    waits = [node for node in ast.walk(around[-1]) if isinstance(node, ast.Call)
+             and isinstance(node.func, ast.Attribute) and node.func.attr in ("communicate", "wait")]
+    return bool(waits) and all(map(_has_a_timeout, waits))
+
+
+@pytest.mark.parametrize(("body", "bounded"), [
+    ("subprocess.run(a, timeout=5)", True),
+    ("subprocess.run(a)", False),
+    ("subprocess.run(a, timeout=None)", False),
+    ("p = subprocess.Popen(a); p.communicate(timeout=5)", True),
+    ("p = subprocess.Popen(a); p.communicate()", False),
+    ("p = subprocess.Popen(a); p.communicate(timeout=5); p.wait()", False),
+    ("p = subprocess.Popen(a); p.wait(timeout=None)", False),
+    ("p = subprocess.Popen(a)", False),
+])
+def test_a_popen_is_bounded_only_when_every_wait_on_it_is(body: str, bounded: bool) -> None:
+    """Covers existing behaviour: the rule is the same; the guard now knows where Popen states its limit."""
+    tree = ast.parse(f"import subprocess\ndef f(a):\n    {body}\n")
+    (spawn,) = _subprocess_spawns(tree)
+    assert _is_bounded(tree, spawn) is bounded
+
+
 def test_every_subprocess_spawn_is_bounded_and_classified() -> None:
     """A spawn added tomorrow fails here, however its argv is written.
 
@@ -265,11 +301,7 @@ def test_every_subprocess_spawn_is_bounded_and_classified() -> None:
             found += 1
             keywords = {kw.arg: kw.value for kw in call.keywords}
             where = f"{path.name}:{call.lineno}"
-            timeout = keywords.get("timeout")
-            bounded = timeout is not None and not (
-                isinstance(timeout, ast.Constant) and timeout.value is None
-            )
-            if not bounded:
+            if not _is_bounded(tree, call):
                 # `timeout=None` is the documented spelling of "wait
                 # forever", and counting it as bounded is why presence
                 # was never the property worth testing.

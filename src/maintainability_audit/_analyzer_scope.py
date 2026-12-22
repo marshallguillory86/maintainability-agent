@@ -7,13 +7,79 @@ foreign trees and the operator's excluded paths are dropped here. Split from
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from ._adapters import Extraction
+from ._discovery import CATALOG_LANGUAGE
+from ._metrics_types import KNOWN_SOURCE_SUFFIXES, Finding
+from ._walk import normalize_source_path
+from .config import read_operator_file, repository_path
+from .git_tools import run_git
 from .metrics import is_excluded
+
+
+def scan_history_name(root: Path) -> str:
+    """The one tracked file the security scan writes beside the analyzers, as git names it."""
+    default = ".secure-code/history.jsonl"
+    name = default
+    try:
+        settings = json.loads(read_operator_file(repository_path(root, None, "secure-code-agent.json")))
+        outputs = settings.get("outputs") if isinstance(settings, dict) else None
+        path = outputs.get("history_path") if isinstance(outputs, dict) else None
+        if isinstance(path, str) and path:
+            name = repository_path(root, path, default).relative_to(root.resolve()).as_posix()
+    except (OSError, ValueError, RuntimeError):
+        pass  # no settings, or unreadable ones: the scan falls back to its default too
+    return run_git(["rev-parse", "--show-prefix"], root, strip=False).removesuffix("\n") + name
+
+
+def changed_languages(paths: set[str]) -> dict[str, str]:
+    names = {KNOWN_SOURCE_SUFFIXES.get(Path(path).suffix) for path in paths}
+    return {name: slug for name, slug in CATALOG_LANGUAGE.items() if name in names}
+
+
+def covered_languages(reads: tuple[str, ...], changed: set[str]) -> tuple[str, ...]:
+    # An empty tuple means unrestricted, so a disjoint tool needs an explicit marker.
+    if not reads:
+        return ()
+    return tuple(sorted(changed.intersection(reads))) or ("unstated",)
+
+
+def _unknown_input(path: str) -> bool:
+    suffix = Path(path).suffix
+    return suffix.lower() not in {".md", ".rst", ".txt"} and KNOWN_SOURCE_SUFFIXES.get(suffix) not in CATALOG_LANGUAGE
+
+
+def selection_inventory(inventory: Any, paths: set[str] | None) -> Any:
+    if paths is None:
+        return inventory
+    # Deleted source is absent from the inventory, so its language comes from the change.
+    touched = dict.fromkeys(changed_languages(paths), 0)
+    # A settings file or an unknown kind can concern any language in the tree.
+    if any(map(_unknown_input, paths)):
+        touched |= inventory.languages
+    return replace(inventory, languages=touched)
+
+
+def changed_targets(
+    root: Path, adapter: Any, reads: tuple[str, ...], excludes: Sequence[str],
+    only_paths: set[str] | None,
+) -> tuple[str, ...] | None:
+    """None keeps the normal invocation. An empty tuple skips the tool."""
+    if only_paths is None:
+        return None
+    languages = changed_languages(only_paths).values()
+    if not any(map(_unknown_input, only_paths)) and not any(not reads or lang in reads for lang in languages):
+        return ()
+    base = root.resolve()
+    files = adapter.target_files(base, excludes)
+    if files is None:
+        return None
+    return tuple(path for path in files if Path(path).relative_to(base).as_posix() in only_paths)
 
 
 def ours_only(
@@ -109,9 +175,29 @@ def apply_staleness(adapter: Any, root: Path, excludes: Any,
     return evidence, extraction
 
 
+def _in_change(root: Path, path: str, only_paths: set[str]) -> bool:
+    relative = _reported_path(path, root).removeprefix("./")
+    if Path(relative).is_absolute():
+        # Try the longest suffix first. Equal-length matches would be identical.
+        while "/" in relative:
+            relative = relative.partition("/")[2]
+            if relative in only_paths:
+                return True
+        return False
+    return relative in only_paths or normalize_source_path(root, relative) in only_paths
+
+
+def _changed_side(finding: Finding, root: Path, only_paths: set[str]) -> Finding:
+    if finding.other_location and not _in_change(root, finding.path, only_paths):
+        path, line = finding.other_location
+        if path and _in_change(root, path, only_paths):
+            return replace(finding, path=path, line=line, other_location=None)
+    return finding
+
+
 def ours_only_extraction(
     extraction: Extraction, root: Path, adapter: Any,
-    excludes: Sequence[str], inventory: Any,
+    excludes: Sequence[str], inventory: Any, only_paths: set[str] | None = None,
 ) -> Extraction:
     """The backstop, applied per tool before its contribution is counted.
 
@@ -123,16 +209,34 @@ def ours_only_extraction(
     The operator's exclusions are applied here too, by the built-in scan's
     matcher, whatever the tool made of the spelling it was handed (D259).
     """
+    if only_paths is not None and any(f.other_location for f in extraction.findings):
+        extraction = replace(extraction, findings=tuple(
+            _changed_side(f, root, only_paths) for f in extraction.findings
+        ))
     extraction = _without_excluded(extraction, root, excludes)
-    if inventory is None:
+    if inventory is not None:
+        told = (
+            adapter.received_trees(excludes)
+            if hasattr(adapter, "received_trees")
+            else bool(getattr(excludes, "trees", ()))
+        )
+        extraction = replace(
+            extraction,
+            measurements=tuple(ours_only(list(extraction.measurements), root, inventory, told)),
+            findings=tuple(ours_only(list(extraction.findings), root, inventory, told or only_paths is not None)),
+        )
+    if only_paths is None:
         return extraction
-    told = (
-        adapter.received_trees(excludes)
-        if hasattr(adapter, "received_trees")
-        else bool(getattr(excludes, "trees", ()))
-    )
+    return _changed_readings(extraction, root, only_paths)
+
+
+def _changed_readings(extraction: Extraction, root: Path, only_paths: set[str]) -> Extraction:
+    paths = {item.path for item in (*extraction.measurements, *extraction.findings) if item.path}
+    kept = {path for path in paths if _in_change(root, path, only_paths)}
+    findings = tuple(f for f in extraction.findings if not f.path or f.path in kept)
     return replace(
         extraction,
-        measurements=tuple(ours_only(list(extraction.measurements), root, inventory, told)),
-        findings=tuple(ours_only(list(extraction.findings), root, inventory, told)),
+        measurements=tuple(m for m in extraction.measurements if m.path in kept),
+        findings=findings,
+        findings_outside_change=len(extraction.findings) - len(findings),
     )

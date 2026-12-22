@@ -9,9 +9,12 @@ orchestration to live.
 """
 from __future__ import annotations
 
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
+from threading import Event
 from typing import Any
 
+from . import _security_delegate
 from ._account_switch import account_switch
 from ._analyzer_sections import analyzer_sections
 from ._built_ins import record_built_in_counts
@@ -24,7 +27,7 @@ from ._metrics_types import FileMetric, FunctionMetric
 from ._pillars import pillar_report
 from ._practice import practice_level
 from ._report_document import assemble
-from ._security_delegate import run_security_delegate, security_timeout
+from ._runner import scan_cancelled
 from ._security_work_order import KEY as SECURITY_WORK_ORDER
 from ._security_work_order import carried as carried_work_order
 from ._semantic import semantic_findings
@@ -289,8 +292,8 @@ def _attach_semantics(
 
 
 def _pillars_with_delegation(
-    report: dict[str, Any], root: Path, pillar_path: str | None = None,
-    changed_revspec: str | None = None, config: dict[str, Any] | None = None,
+    report: dict[str, Any], root: Path, pillar_path: str | None,
+    security: Future[_security_delegate.DelegateRun] | None,
 ) -> list[dict[str, Any]]:
     """The pillar block, with the delegated security pillar measured.
 
@@ -312,15 +315,14 @@ def _pillars_with_delegation(
     limit of eighty, and adding this inline took it to eighty-eight —
     caught by this tool's gate on the commit that added it.
     """
-    if pillar_path:
-        handed_over = read_delegated(root, pillar_path)
+    if security is None:  # the scan is not started when a document is supplied
+        handed_over = read_delegated(root, pillar_path or "")
         reason = None if handed_over else (
             f"the --security-pillar document {pillar_path} was absent or could not be trusted")
         work_order = None
         work_order_data = None
     else:
-        run = run_security_delegate(root, changed_revspec=changed_revspec,
-                                    timeout_seconds=security_timeout(config or {}))
+        run = security.result()
         handed_over, reason, work_order = run.document, run.reason, run.work_order
         work_order_data = run.work_order_data
         if run.environment:
@@ -361,7 +363,8 @@ def _attach_policy(report: dict[str, Any], root: Path, config: dict[str, Any],
     """
     if not (changed_revspec and changed_code_limits(config)):
         return
-    touched = {path: {n for n, _ in rows} for path, rows in added_lines(root, changed_revspec).items()}
+    added = added_lines(root, changed_revspec, relative=True)
+    touched = {path: {n for n, _ in rows} for path, rows in added.items()}
     report["policy"] = evaluate_changed_code_policy(function_metrics, touched, config, changed_revspec)
 
 
@@ -386,17 +389,39 @@ def build_report(
     """
     if run_analyzers is None:
         run_analyzers = analyzers_run_default(config)
-    inventory, asset_dirs, source, (files, file_metrics, function_metrics) = _read_tree(
-        root, config, only_paths)
+    tree = _read_tree(root, config, only_paths)
+    # Capture the gate's input before the delegate appends its history.
+    git_status = worktree_status(root)
+    cancelled = Event()
+    with ThreadPoolExecutor(max_workers=1, initializer=scan_cancelled.set, initargs=(cancelled,)) as worker:
+        security = None
+        if not security_pillar:
+            security = worker.submit(
+                _security_delegate.run_security_delegate, root, changed_revspec=changed_revspec,
+                timeout_seconds=_security_delegate.security_timeout(config),
+            )
+        try:
+            return _finish_report(
+                root, config, tree, git_status, only_paths, changed_revspec, external_findings,
+                run_analyzers, security_pillar, security,
+            )
+        finally:
+            cancelled.set()
+
+
+def _finish_report(
+    root: Path, config: dict[str, Any], tree: tuple[Any, ...], git_status: str | None,
+    only_paths: set[str] | None, changed_revspec: str | None,
+    external_findings: list[dict[str, Any]] | None, run_analyzers: bool,
+    security_pillar: str | None, security: Future[_security_delegate.DelegateRun] | None,
+) -> dict[str, Any]:
+    inventory, asset_dirs, source, (files, file_metrics, function_metrics) = tree
     # After `collect_metrics`: the analyzer tier completes its criterion
     # set from these readings (see `_analyzer_sections`).
-    analyzer = analyzer_sections(root, config, run_analyzers, function_metrics)
+    analyzer = analyzer_sections(root, config, run_analyzers, function_metrics, only_paths)
     source_files = [p for p in files  # assets keep file length, leave corpus scans (Class 4)
                     if not _in_asset_dir(p.relative_to(root).as_posix(), asset_dirs)]
     dupes, near_duplicates, dead, idioms, risks = _corpus_scans(root, source_files, config, source)
-    # `None` when this is not a worktree, which the clean-worktree
-    # gate must be able to tell apart from an empty status (D37).
-    git_status = worktree_status(root)
     gates, summary = _compute_gates_and_summary(
         root, config, git_status, files, file_metrics, function_metrics, len(dupes), len(risks)
     )
@@ -416,7 +441,7 @@ def build_report(
     _attach_test_suite(report, root, config)
     report["score"] = score_report(report, analyzer["pressures"])
     _attach_after_the_score(report, root, config, function_metrics, source_files, source,
-                            only_paths, changed_revspec, security_pillar)
+                            only_paths, changed_revspec, security_pillar, security)
     return report
 
 
@@ -453,12 +478,13 @@ def _attach_after_the_score(
     report: dict[str, Any], root: Path, config: dict[str, Any], function_metrics: Any,
     source_files: list[Path], source: SourceIndex, only_paths: set[str] | None,
     changed_revspec: str | None, security_pillar: str | None,
+    security: Future[_security_delegate.DelegateRun] | None,
 ) -> None:
     """Everything that reads the sealed score, in the order each depends on the last."""
     _attach_policy(report, root, config, function_metrics, changed_revspec)
     # Condition rolls up aspects; practice stays a separate axis (ADR 007).
     report["practice"] = practice_level(root, config).as_dict()
-    report["pillars"] = _pillars_with_delegation(report, root, security_pillar, changed_revspec, config)
+    report["pillars"] = _pillars_with_delegation(report, root, security_pillar, security)
     _attach_semantics(report, root, config, {p.relative_to(root).as_posix() for p in source_files})
     # After the score is sealed: reported, never rubric input (Decision 19).
     report["test_honesty"] = test_honesty(root, source_files, source)

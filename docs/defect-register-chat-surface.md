@@ -9600,9 +9600,82 @@ tests/test_a_quoted_marker_is_not_a_skip.py.
 
 *Mutation:* the tests were committed first and failed before the fix.
 
+### D261 — Closed: a small change ran the whole suite at a push (High)
+
+Found on 2026-12-22 on a five-file change to pins and documents: it ran all 376
+test files in 14 min 57 s, on 16 workers. A change to one module selected all
+376 for the median module, and 9 of the last 14 merges had done the same. Where
+the machine-wide hook is installed, each push also ran the gate twice.
+
+The cause is one design fault. The selector took "imports it, at any distance"
+to mean "tests it", and an automatic fixture in `tests/conftest.py` imported the
+report builder, so every test depended on 104 of the 156 modules. D244 and D245
+corrected what the same selector missed; neither asked how much it selected.
+
+Closed on 2026-12-22: each changed module selects the nearest level of tests
+that import it, a median of 4 files. The fixture stubs the security delegate at
+its own module, which both callers now go through. The gate uses four workers.
+No change runs the full suite at a push; the required pull request check does
+(Decision 25). The second hook is removed.
+
+*Closing tests:* test_the_nearest_tests_are_selected_and_the_distant_ones_are_left_to_ci,
+test_a_change_to_one_file_of_this_repository_stays_small_and_is_still_tested
+and test_no_single_change_runs_the_whole_suite_at_a_push in
+tests/test_affected_tests.py, and
+test_product_code_reaches_the_delegate_only_through_its_module in
+tests/test_suite_isolation.py.
+
+*Mutation:* the selection tests were committed first and failed before the fix.
+
+### D262 — Closed: an audit of a change read and reported the whole repository (High)
+
+Found on 2026-12-22 while measuring why a changed-only audit is slow. The list of
+changed files never reached the external analyzers, so each read the whole tree,
+and what they said about untouched files was reported as part of the change. On
+a six-file change here, 4,472 of 4,504 analyzer findings were about files the
+change did not touch. Their readings could also move individual scores. The
+README promises to "audit the diff".
+
+Closed on 2026-12-22: a tool that is handed a file list in a full audit is handed
+only the changed files. Every other tool runs exactly as in a full audit. Either
+way only readings about changed files are kept, and the report says how many
+findings were left out, by tool, and that a full audit lists them.
+Deleted files and both names of a rename count as changes. The security scan
+runs beside the analyzers. `--fail-on-gate` never read analyzer findings and
+still does not.
+
+Measured on that change, one run each on the same busy machine: 79.3 s before,
+48.3 s after, with the same 32 findings on the changed files.
+
+A review before release found four gaps in the first version, fixed with a test
+each: a person's own uncommitted edit was blamed on an analyzer, file kinds such
+as notebooks were skipped, a tool was credited with languages the change did not
+touch, and `file:///` SARIF locations matched no file. It found two in D261: a
+nested conftest reached through a helper, and a root file read by a bare
+relative path, selected no test.
+
+The code review of the pull request then found nine more in D262. Five had one
+cause: the first version handed changed files to tools that find their own,
+which overrode their excludes and file kinds and needed a table of what each
+tool reads. That is removed rather than patched. The other four were a clone
+whose changed side was named second, results from another machine's checkout,
+a scan history kept elsewhere, and a failed audit waiting for the scan. Each has
+a test that failed first.
+
+*Closing tests:* test_only_what_changed_is_reported_whatever_the_tool_read,
+test_the_report_counts_what_it_left_out_by_tool,
+test_a_reader_is_told_what_was_left_out_and_how_to_see_it,
+test_no_reading_of_a_changed_file_is_lost,
+test_a_tool_that_finds_its_own_files_runs_exactly_as_in_a_full_audit,
+test_a_tool_that_is_handed_a_file_list_is_never_handed_a_deleted_one and
+test_the_security_scan_runs_beside_the_analyzers in
+tests/test_changed_only_reads_what_changed.py.
+
+*Mutation:* the tests were committed first and failed before the fix.
+
 ## Disposition
 
-**Every entry is closed.** D259 and D260 closed on 2026-12-07: excluded files stay out of the external analyzers' findings, and skip text inside a string is not a skip. D258 closed on 2026-12-07: the one workflow that took typed input, beside a secret, is removed. D257 closed on 2026-12-07: an exclusion for `.git/` also hid `.github/` from Checkov, so no workflow was scanned. On 2026-12-06 the operator reopened the stopped project for its open defects only ("fix the open defects"). D256 closed: the scorer sums with `math.fsum`, so one corpus row reads 3.4 on Python 3.11 and 3.12 alike, where 3.11 read 3.3. D253 closed: a calibration row measured off the tag carries the `+dev` label. D252 closed: the unpaired-hotspot characterization now reaches its cap, and a test holds it there.
+**Every entry is closed.** D262 closed on 2026-12-22: an audit of a change reads and reports the change. D261 closed on 2026-12-22: a push runs the tests nearest its change, not the whole suite. D259 and D260 closed on 2026-12-07: excluded files stay out of the external analyzers' findings, and skip text inside a string is not a skip. D258 closed on 2026-12-07: the one workflow that took typed input, beside a secret, is removed. D257 closed on 2026-12-07: an exclusion for `.git/` also hid `.github/` from Checkov, so no workflow was scanned. On 2026-12-06 the operator reopened the stopped project for its open defects only ("fix the open defects"). D256 closed: the scorer sums with `math.fsum`, so one corpus row reads 3.4 on Python 3.11 and 3.12 alike, where 3.11 read 3.3. D253 closed: a calibration row measured off the tag carries the `+dev` label. D252 closed: the unpaired-hotspot characterization now reaches its cap, and a test holds it there.
 
 D254 and D255 closed on 2026-12-05, before the JavaScript reader merged: an unclosed regex stalled the audit for minutes, and re-bound names, template reads and braces in substitution strings made stated expectations look computed.
 

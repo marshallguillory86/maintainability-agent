@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -80,6 +81,23 @@ def _dig(payload: Any, dotted: str) -> Any:
     return payload
 
 
+def _percent_decoded(text: str) -> str:
+    """By hand: `src/` imports nothing from urllib, so P1 stays checkable by import."""
+    raw = re.sub(rb"%([0-9A-Fa-f]{2})", lambda code: bytes([int(code[1], 16)]), text.encode("utf-8"))
+    return raw.decode("utf-8", "replace")
+
+
+def sarif_path(uri: str) -> str:
+    """Decode local locations once, leaving remote URIs alone.
+
+    Not split as a URL: a raw `#` or `?` in a path would cut it short.
+    """
+    for local in ("file://localhost/", "file:///", "file:/"):
+        if uri.startswith(local):
+            return "/" + _percent_decoded(uri.removeprefix(local))
+    return uri if "://" in uri else _percent_decoded(uri)
+
+
 def parse_sarif(text: str, slug: str, concern: str) -> Extraction:
     """SARIF 2.1.0 — the interchange format most modern analyzers speak.
 
@@ -97,7 +115,7 @@ def parse_sarif(text: str, slug: str, concern: str) -> Extraction:
             region = physical.get("region") or {}
             findings.append(Finding(
                 concept=concern,
-                path=(physical.get("artifactLocation") or {}).get("uri", ""),
+                path=sarif_path((physical.get("artifactLocation") or {}).get("uri", "")),
                 line=region.get("startLine"),
                 message=(result.get("message") or {}).get("text", ""),
                 tool=driver,

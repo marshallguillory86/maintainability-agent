@@ -262,20 +262,26 @@ def ignored_untracked_paths(root: Path) -> set[str]:
     return {entry.rstrip("/") for entry in output.split("\0") if entry.strip("/")}
 
 
-def changed_paths(root: Path, revspec: str) -> set[str]:
+def changed_paths(root: Path, revspec: str, *, both_names: bool = False) -> set[str]:
     """Paths touched by `revspec`, as forward-slash relative strings.
 
     `--` terminates the revision list so nothing after it can be read as
     a path or an option, and the revspec is validated before it is
     handed over at all.
     """
+    if both_names:
+        output = run_git(
+            ["diff", "--relative", "--name-only", "--no-renames", "-z", validate_revspec(revspec), "--"],
+            root, strip=False,
+        )
+        return set(output.split("\0")) - {""}
     output = run_git(["diff", "--name-only", validate_revspec(revspec), "--"], root)
     if not output:
         return set()
     return {line.strip().replace(os.sep, "/") for line in output.splitlines() if line.strip()}
 
 
-def added_lines(root: Path, revspec: str) -> dict[str, list[tuple[int, str]]]:
+def added_lines(root: Path, revspec: str, *, relative: bool = False) -> dict[str, list[tuple[int, str]]]:
     """Lines a revspec *adds*, per path, as (line number, text).
 
     Added lines only. A suppression that was already in the tree is not
@@ -292,8 +298,9 @@ def added_lines(root: Path, revspec: str) -> dict[str, list[tuple[int, str]]]:
     # nothing for `--name-only` because no diff is produced — and kills a
     # content diff outright, because git then tries to execute the empty
     # string: "cannot run : No such file or directory".
+    scope = ["--relative"] if relative else []
     output = run_git(
-        ["diff", "--no-ext-diff", "--unified=0", validate_revspec(revspec), "--"], root
+        ["diff", *scope, "--no-ext-diff", "--unified=0", validate_revspec(revspec), "--"], root
     )
     return _added_from_diff(output)
 
@@ -484,10 +491,10 @@ def tracked_state(root: Path) -> dict[str, str] | None:
     except GitCommandFailed:
         return None
     state: dict[str, str] = {}
-    for block in diff.split("\ndiff --git "):
+    for block in ("\n" + diff).removesuffix("\n").split("\ndiff --git "):
         if not block.strip():
             continue
-        header = block.split("\n", 1)[0].removeprefix("diff --git ")
+        header = block.split("\n", 1)[0]
         name = header.split(" b/", 1)[-1]
         state[name] = hashlib.sha256(block.encode("utf-8", "replace")).hexdigest()
     return state

@@ -30,16 +30,20 @@ import functools
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import sysconfig
 import tempfile
 import time
 from collections.abc import Sequence
+from concurrent.futures import CancelledError
 from contextlib import suppress
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
+from threading import Event
 
 # A version probe answers "does this actually work here?" and should cost
 # almost nothing. Anything slower than this is a broken installation --
@@ -287,12 +291,8 @@ def _user_npm_registry() -> str | None:
         return None
     neutral = tempfile.mkdtemp(prefix="ma-npm-")
     try:
-        completed = subprocess.run(  # noqa: S603 - argv list, never a shell
-            [npm, "config", "get", "registry"],
-            cwd=neutral, capture_output=True, text=True, timeout=30,
-            env={k: v for k, v in os.environ.items() if k not in _CODE_LOADING_VARS},
-            check=False,
-        )
+        env = {k: v for k, v in os.environ.items() if k not in _CODE_LOADING_VARS}
+        completed = _execute([npm, "config", "get", "registry"], Path(neutral), env, 30)
     except (OSError, subprocess.SubprocessError):
         return None
     finally:
@@ -448,6 +448,40 @@ def _classify_completed(slug: str, invocation: Invocation, completed: subprocess
     )
 
 
+scan_cancelled: ContextVar[Event | None] = ContextVar("scan_cancelled", default=None)
+
+
+def _execute(argv: list[str], cwd: Path | None, env: dict[str, str],
+             timeout: int) -> subprocess.CompletedProcess[str]:
+    cancelled = scan_cancelled.get()
+    if cancelled is None:
+        return subprocess.run(  # noqa: S603 - argv list, never a shell
+            argv, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env, check=False,
+        )
+    if cancelled.is_set():
+        raise CancelledError
+    deadline = time.monotonic() + timeout
+    with subprocess.Popen(  # noqa: S603 - same argv as run
+        argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, start_new_session=True,
+    ) as child:
+        try:
+            while not cancelled.is_set():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(argv, timeout)
+                try:
+                    out, err = child.communicate(timeout=min(0.1, remaining))
+                except subprocess.TimeoutExpired:
+                    continue
+                return subprocess.CompletedProcess(argv, child.returncode, out, err)
+            raise CancelledError
+        finally:
+            if child.returncode is None:
+                with suppress(ProcessLookupError):
+                    os.killpg(child.pid, signal.SIGKILL)
+
+
 def run(
     slug: str,
     invocation: Invocation,
@@ -463,15 +497,8 @@ def run(
         argv[0] = resolved
     program = argv[0]
     try:
-        completed = subprocess.run(  # noqa: S603 - argv is built by adapters, never a shell string
-            argv,
-            cwd=str(cwd or invocation.cwd) if (cwd or invocation.cwd) else None,
-            capture_output=True,
-            text=True,
-            timeout=timeout_seconds,
-            env={**analyzer_env(), **(invocation.env or {})},
-            check=False,
-        )
+        env = {**analyzer_env(), **(invocation.env or {})}
+        completed = _execute(argv, cwd or invocation.cwd, env, timeout_seconds)
     except subprocess.TimeoutExpired:
         return ToolResult(
             slug=slug,

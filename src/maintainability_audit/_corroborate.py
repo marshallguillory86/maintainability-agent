@@ -26,7 +26,7 @@ from pathlib import Path
 from statistics import fmean
 
 from ._metrics_types import Measurement
-from ._walk import walk
+from ._walk import normalize_source_path as normalize_source_path  # noqa: PLC0414 - re-export
 
 # Equal weight unless a tool has a stated reason to be trusted more or less
 # on a concept. Deliberately the default: an unequal weight is a judgment,
@@ -219,30 +219,3 @@ def _finding_field(finding: object, name: str) -> object:
     if isinstance(finding, dict):
         return finding.get(name)
     return getattr(finding, name, None)
-
-
-def normalize_source_path(root: Path, path: str) -> str:
-    """One file, two spellings, identified against the tree (D15).
-
-    SpotBugs reports package-relative paths (``com/foo/Bar.java``)
-    where source adapters report repo-relative ones
-    (``src/main/java/com/foo/Bar.java``). When the spelling does not
-    exist under ``root`` but exactly one file ends with it, they are
-    the same file and the repo-relative spelling wins. Zero or several
-    candidates refuses the identification and returns the original —
-    an ambiguous guess would relocate a finding, which is worse than
-    two spellings. Disclosed limitation (close-out audit): a refusal
-    is not marked — the kept spelling looks the same as an identified
-    one, so a reader cannot tell "one match" from "gave up".
-    """
-    if not path or (root / path).exists():
-        return path
-    suffix = f"/{path}"
-    matches = [
-        candidate for candidate in walk(root, Path(path).name)
-        if candidate.as_posix().endswith(suffix)
-    ]
-    if len(matches) == 1:
-        with suppress(ValueError):
-            return matches[0].resolve().relative_to(root.resolve()).as_posix()
-    return path

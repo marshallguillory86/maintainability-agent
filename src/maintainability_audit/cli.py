@@ -503,7 +503,7 @@ def _audit_action(parser: argparse.ArgumentParser, args: argparse.Namespace,
     """One audit: build the report, record it, render it, and exit by policy."""
     selection = _selection_from(parser, args.work)
     try:
-        only_paths = changed_paths(root, args.changed_only) if args.changed_only else None
+        only_paths = changed_paths(root, args.changed_only, both_names=True) if args.changed_only else None
     except GitCommandFailed as unresolved:
         # A range git cannot resolve is a bad input, said so by name, not a
         # traceback a pipeline cannot tell from a broken tool (D234).

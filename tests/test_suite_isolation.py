@@ -21,6 +21,7 @@ guards: it fails if these move back somewhere pytest will not look.
 
 from __future__ import annotations
 
+import ast
 import os
 import subprocess
 import sys
@@ -200,3 +201,33 @@ def test_the_isolation_guards_are_collected() -> None:
         "plugin and never collects as a test module, so they cannot fail. "
         "Move them into a test_*.py file."
     )
+
+
+def test_no_test_starts_a_real_security_scan_unless_it_asks(tmp_path: Path, monkeypatch) -> None:
+    """Covers existing behaviour: the stub moved, and must still reach both callers: building a report, and the chat door's preflight."""
+    from maintainability_audit import _mcp_gate, _security_delegate
+    from maintainability_audit.config import load_config
+    from maintainability_audit.report import build_report
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a test started the real secure-code-agent")
+
+    monkeypatch.setattr(_security_delegate, "run", refuse)
+    (tmp_path / "app.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+    assert build_report(tmp_path, load_config(None))["summary"]
+    assert "environment_work_order" not in _mcp_gate._choose_next(tmp_path)
+
+
+def test_product_code_reaches_the_delegate_only_through_its_module() -> None:
+    """`from ._security_delegate import run_security_delegate` copies the name
+    where the shared stub cannot reach it, and the real scan runs unseen."""
+    package = Path(__file__).resolve().parents[1] / "src" / "maintainability_audit"
+    modules = sorted(package.glob("*.py"))
+    assert modules, "no modules; this check would prove nothing"
+    copied = [
+        (path.name, alias.name)
+        for path in modules for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("_security_delegate")
+        for alias in node.names if alias.name in ("run_security_delegate", "scanner_gaps")
+    ]
+    assert copied == []

@@ -20,7 +20,7 @@ from typing import Any
 from xml.etree import ElementTree
 
 from ._adapters import BaseAdapter, Extraction
-from ._generic import parse_checkstyle
+from ._generic import parse_checkstyle, sarif_path
 from ._metric_adapters import expand_files
 from ._metrics_types import Finding
 from ._runner import Invocation, ToolResult
@@ -123,7 +123,7 @@ class PmdAdapter(BaseAdapter):
         locations = entry.get("locations") or [{}]
         uri = (((locations[0].get("physicalLocation") or {})
                 .get("artifactLocation") or {}).get("uri") or "")
-        return uri.removeprefix("file://")
+        return sarif_path(uri)
 
     @staticmethod
     def _line_of(entry: dict) -> int | None:

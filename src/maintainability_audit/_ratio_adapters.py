@@ -119,6 +119,8 @@ class JscpdAdapter(BaseAdapter):
             Finding(concept="duplication",
                     path=_without_format_tag(clone.get("firstFile", {}).get("name", "")),
                     line=clone.get("firstFile", {}).get("start"),
+                    other_location=(_without_format_tag(clone.get("secondFile", {}).get("name", "")),
+                                    clone.get("secondFile", {}).get("start")),
                     message=f"{clone.get('lines', '?')} duplicated lines",
                     tool=self.slug)
             for clone in payload.get("duplicates", [])

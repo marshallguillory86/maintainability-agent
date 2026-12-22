@@ -79,7 +79,10 @@ def test_a_module_no_test_imports_selects_the_nearest_tests_through_its_importer
 
 
 def test_each_changed_module_finds_its_own_nearest_tests(tmp_path: Path) -> None:
-    """Covers existing behaviour: narrowing must not lose it. One well-tested file must not hide that another in the same change has none nearby."""
+    """Covers existing behaviour: narrowing must not lose it.
+
+    One well-tested file must not hide that another in the same change has none nearby.
+    """
     files = {
         "src/pkg/tested.py": "VALUE = 1\n",
         "src/pkg/untested.py": "VALUE = 1\n",

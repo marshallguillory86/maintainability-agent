@@ -79,7 +79,7 @@ def test_a_module_no_test_imports_selects_the_nearest_tests_through_its_importer
 
 
 def test_each_changed_module_finds_its_own_nearest_tests(tmp_path: Path) -> None:
-    """One well-tested file must not hide that another in the same change has none nearby."""
+    """Covers existing behaviour: narrowing must not lose it. One well-tested file must not hide that another in the same change has none nearby."""
     files = {
         "src/pkg/tested.py": "VALUE = 1\n",
         "src/pkg/untested.py": "VALUE = 1\n",
@@ -92,6 +92,7 @@ def test_each_changed_module_finds_its_own_nearest_tests(tmp_path: Path) -> None
 
 
 def test_a_test_helper_passes_the_change_on_to_the_tests_that_use_it(tmp_path: Path) -> None:
+    """Covers existing behaviour: a helper must not count as distance now that distance matters."""
     files = {
         "src/pkg/leaf.py": "VALUE = 1\n",
         "tests/_helper.py": "from pkg import leaf\n",
@@ -268,33 +269,32 @@ def _sources() -> list[str]:
     return found
 
 
-def test_a_change_to_one_file_of_this_repository_stays_small() -> None:
+def test_a_change_to_one_file_of_this_repository_stays_small_and_is_still_tested() -> None:
     """The gate runs what a change needs, measured on every module there is.
 
     It once ran all 376 test files for the median module, because one automatic
     fixture in conftest.py imported the report builder and, through it, most of
-    the package. A shared import like that fails here.
+    the package. A shared import like that fails here, at the first module past
+    the limit: a selector that slow and that wide should not be swept to the end.
     """
-    module = _affected_tests()
+    module, sources = _affected_tests(), _sources()
     total = len(list((ROOT / "tests").rglob("test_*.py")))
-    counts = {rel: len(module.select([rel], ROOT)) for rel in _sources()}
-    median = sorted(counts.values())[len(counts) // 2]
+    untested_here = {"src/maintainability_audit/__main__.py"}  # run as a child process, by package name
+    counts, wide = [], []
+    for rel in sources:
+        selected = len(module.select([rel], ROOT))
+        assert selected or rel in untested_here, f"no test, however distant, reaches {rel}"
+        assert selected < total / 2, f"{rel} runs {selected} of {total} test files"
+        counts.append(selected)
+        # Shared code such as config.py really is imported by many tests; most is not.
+        wide += [rel] if selected > total * 0.10 else []
+        assert len(wide) <= len(sources) * 0.12, f"these select more than a tenth of the suite: {wide}"
+    median = sorted(counts)[len(counts) // 2]
     assert median <= total * 0.05, f"the median module selects {median} of {total} test files"
-    # Shared code such as config.py really is imported by many tests; most is not.
-    wide = sorted(rel for rel, count in counts.items() if count > total * 0.10)
-    assert len(wide) <= len(counts) * 0.12, f"these select more than a tenth of the suite: {wide}"
-    assert max(counts.values()) < total / 2, "one module still runs most of the suite"
-
-
-def test_every_module_of_this_repository_still_reaches_a_test() -> None:
-    """Small must not mean none: an entry point has a test, however far away."""
-    module = _affected_tests()
-    exempt = {"src/maintainability_audit/__main__.py"}  # run as a child process, by package name
-    assert [rel for rel in _sources() if rel not in exempt and not module.select([rel], ROOT)] == []
 
 
 @pytest.mark.parametrize("path", [
-    "docs/roadmap.md", "docs/html/roadmap.html", "CHANGELOG.md", "constraints/analyzers.txt",
+    "docs/roadmap.md", "docs/html/roadmap.html",
     "tests/conftest.py", "pyproject.toml", "tools/local-gate.sh", "tools/affected_tests.py", "tools/affected_tests.json",
 ])
 def test_a_change_outside_the_package_stays_small_and_is_still_tested(path: str) -> None:

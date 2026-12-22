@@ -9619,11 +9619,10 @@ No change runs the full suite at a push; the required pull request check does
 (Decision 25). The second hook is removed.
 
 *Closing tests:* test_the_nearest_tests_are_selected_and_the_distant_ones_are_left_to_ci,
-test_a_change_to_one_file_of_this_repository_stays_small,
-test_every_module_of_this_repository_still_reaches_a_test and
-test_no_single_change_runs_the_whole_suite_at_a_push in
+test_a_change_to_one_file_of_this_repository_stays_small_and_is_still_tested
+and test_no_single_change_runs_the_whole_suite_at_a_push in
 tests/test_affected_tests.py, and
-test_no_test_starts_a_real_security_scan_unless_it_asks in
+test_product_code_reaches_the_delegate_only_through_its_module in
 tests/test_suite_isolation.py.
 
 *Mutation:* the selection tests were committed first and failed before the fix.

@@ -204,7 +204,7 @@ def test_the_isolation_guards_are_collected() -> None:
 
 
 def test_no_test_starts_a_real_security_scan_unless_it_asks(tmp_path: Path, monkeypatch) -> None:
-    """The shared stub reaches both callers: building a report, and the chat door's preflight."""
+    """Covers existing behaviour: the stub moved, and must still reach both callers: building a report, and the chat door's preflight."""
     from maintainability_audit import _mcp_gate, _security_delegate
     from maintainability_audit.config import load_config
     from maintainability_audit.report import build_report

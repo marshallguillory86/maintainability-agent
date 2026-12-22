@@ -419,6 +419,8 @@ def test_a_declared_result_about_a_changed_file_is_kept_however_it_spells_the_pa
     ("src/C#/App.cs", "src/C#/App.cs"),
     ("src/what?.py", "src/what?.py"),
     ("src/a%20b.py", "src/a b.py"),
+    ("src/caf%C3%A9.py", "src/café.py"),
+    ("src/100%.py", "src/100%.py"),
     ("file:///repo/C%23/App.cs", "/repo/C#/App.cs"),
     ("file://localhost/repo/a.py", "/repo/a.py"),
     ("https://example.invalid/a%20b.py", "https://example.invalid/a%20b.py"),

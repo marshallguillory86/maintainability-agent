@@ -20,10 +20,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
 
 from ._adapters import BaseAdapter, Extraction
 from ._metrics_types import Finding
@@ -82,6 +82,12 @@ def _dig(payload: Any, dotted: str) -> Any:
     return payload
 
 
+def _percent_decoded(text: str) -> str:
+    """By hand: `src/` imports nothing from urllib, so P1 stays checkable by import."""
+    raw = re.sub(rb"%([0-9A-Fa-f]{2})", lambda code: bytes([int(code[1], 16)]), text.encode("utf-8"))
+    return raw.decode("utf-8", "replace")
+
+
 def sarif_path(uri: str) -> str:
     """Decode local locations once, leaving remote URIs alone.
 
@@ -89,8 +95,8 @@ def sarif_path(uri: str) -> str:
     """
     for local in ("file://localhost/", "file:///", "file:/"):
         if uri.startswith(local):
-            return "/" + unquote(uri.removeprefix(local))
-    return uri if "://" in uri else unquote(uri)
+            return "/" + _percent_decoded(uri.removeprefix(local))
+    return uri if "://" in uri else _percent_decoded(uri)
 
 
 def parse_sarif(text: str, slug: str, concern: str) -> Extraction:

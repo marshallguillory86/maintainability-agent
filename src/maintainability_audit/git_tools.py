@@ -271,7 +271,7 @@ def changed_paths(root: Path, revspec: str, *, both_names: bool = False) -> set[
     """
     if both_names:
         output = run_git(
-            ["diff", "--name-only", "--no-renames", "-z", validate_revspec(revspec), "--"],
+            ["diff", "--relative", "--name-only", "--no-renames", "-z", validate_revspec(revspec), "--"],
             root, strip=False,
         )
         return set(output.split("\0")) - {""}
@@ -281,7 +281,7 @@ def changed_paths(root: Path, revspec: str, *, both_names: bool = False) -> set[
     return {line.strip().replace(os.sep, "/") for line in output.splitlines() if line.strip()}
 
 
-def added_lines(root: Path, revspec: str) -> dict[str, list[tuple[int, str]]]:
+def added_lines(root: Path, revspec: str, *, relative: bool = False) -> dict[str, list[tuple[int, str]]]:
     """Lines a revspec *adds*, per path, as (line number, text).
 
     Added lines only. A suppression that was already in the tree is not
@@ -298,8 +298,9 @@ def added_lines(root: Path, revspec: str) -> dict[str, list[tuple[int, str]]]:
     # nothing for `--name-only` because no diff is produced — and kills a
     # content diff outright, because git then tries to execute the empty
     # string: "cannot run : No such file or directory".
+    scope = ["--relative"] if relative else []
     output = run_git(
-        ["diff", "--no-ext-diff", "--unified=0", validate_revspec(revspec), "--"], root
+        ["diff", *scope, "--no-ext-diff", "--unified=0", validate_revspec(revspec), "--"], root
     )
     return _added_from_diff(output)
 

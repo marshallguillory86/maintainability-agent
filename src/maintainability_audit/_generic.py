@@ -55,7 +55,6 @@ class ToolSpec:
     # a dotted path, plus the keys holding path, line and message.
     json_path: str = ""
     json_keys: tuple[str, str, str] = ("path", "line", "message")
-    reads_whole_tree: bool = True
 
 
 # Tools name their rules under different keys, and a rule id is what
@@ -211,7 +210,6 @@ class DeclaredAdapter(BaseAdapter):
     """An adapter built from a :class:`ToolSpec` rather than written."""
 
     def __init__(self, spec: ToolSpec) -> None:
-        self.reads_whole_tree = spec.reads_whole_tree
         super().__init__(
             slug=spec.slug,
             # Standard formats carry findings, not per-unit metrics, so a

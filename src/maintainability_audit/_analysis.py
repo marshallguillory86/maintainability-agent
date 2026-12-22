@@ -34,7 +34,7 @@ from ._adapters import (
     set_tool_acquisition,
     silent_failure,
 )
-from ._analyzer_scope import apply_staleness, changed_languages, changed_targets, selection_inventory
+from ._analyzer_scope import apply_staleness, changed_languages, changed_targets, covered_languages, selection_inventory
 from ._analyzer_scope import ours_only as ours_only  # noqa: PLC0414 - re-export
 from ._analyzer_scope import ours_only_extraction as _ours_only_extraction
 from ._built_ins import BUILT_IN_SOURCES
@@ -42,6 +42,7 @@ from ._catalog import CONCERNS, PolicyError, concepts_for, resolve_pool, setting
 from ._discovery import CATALOG_LANGUAGE, discover
 from ._metrics_types import KNOWN_SOURCE_SUFFIXES, Finding, Measurement
 from ._runner import Outcome, Probe, ToolResult, run
+from ._security_delegate import history_name
 from ._selection import Selected, select_runnable
 from .config import acquisition_permitted
 from .git_tools import changed_tracked_paths, tracked_state
@@ -309,11 +310,6 @@ def analyze(root: Path, config: dict[str, Any], probe: Probe | None = None,
     timeout = int(settings["timeout_seconds"])
     inventory, excludes = _survey(root, config, analysis)
 
-    # D15: the runnable set is composed here, from the language
-    # inventory and the concern-filtered pool — not resolved whole and
-    # marked inapplicable afterwards. A tool the inventory rules out is
-    # never in the set that gets probed or spawned; it survives as
-    # stated evidence instead.
     selection = selection_inventory(inventory, only_paths)
     runnable, deselected = select_runnable(
         pool, root, selection, excludes,
@@ -328,8 +324,9 @@ def analyze(root: Path, config: dict[str, Any], probe: Probe | None = None,
             selected, root, probe, timeout, analysis, excludes, inventory))
 
     if only_paths is not None:
+        changed = set(analysis.languages.values())
         analysis.coverage = [
-            replace(row, languages=changed_languages(row.slug, row.languages, only_paths))
+            replace(row, languages=covered_languages(row.languages, changed))
             for row in analysis.coverage
         ]
     analysis.coverage.extend(built_in_coverage())
@@ -362,7 +359,7 @@ def _survey(root: Path, config: dict[str, Any], analysis: Analysis) -> tuple[Any
     set_tool_acquisition(acquisition_permitted())
     inventory = discover(root, config)
     excludes = exclusions_for(config, inventory)  # two inputs, see `Exclusions`
-    analysis.languages = {
+    analysis.languages = changed_languages(analysis.only_paths) if analysis.only_paths is not None else {
         name: CATALOG_LANGUAGE[name] for name in inventory.languages
         if name in CATALOG_LANGUAGE
     }
@@ -563,13 +560,14 @@ def _run_batches(adapter: Any, root: Path, excludes: Sequence[str],
     results: list[ToolResult] = []
     parsed: list[Extraction] = []
     before = tracked_state(root)
+    history = history_name(root) if before is not None else None
     for invocation in invocations:
         result = run(adapter.slug, invocation, timeout_seconds=timeout)
         results.append(result)
         parsed.append(adapter.parse(result))
         if not result.usable:
             break
-    changed = _modified_paths(root, before)
+    changed = _modified_paths(root, before, history)
     if changed:
         raise RepositoryModifiedError(
             f"{adapter.slug} modified the audited repository: {', '.join(changed)}. "
@@ -579,11 +577,10 @@ def _run_batches(adapter: Any, root: Path, excludes: Sequence[str],
     return merged_result(results, len(invocations)), merged_extraction(parsed)
 
 
-def _modified_paths(root: Path, before: dict[str, str] | None) -> list[str]:
+def _modified_paths(root: Path, before: dict[str, str] | None, history: str | None) -> list[str]:
     if before is None or (after := tracked_state(root)) is None:
         return []
-    return [name for name in changed_tracked_paths(before, after)
-            if name != ".secure-code/history.jsonl"]
+    return [name for name in changed_tracked_paths(before, after) if name != history]
 
 
 def _collect(extraction: Extraction, adapter: Any, analysis: Analysis) -> None:

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
+from threading import Event
 from typing import Any
 
 from . import _security_delegate
@@ -26,6 +27,7 @@ from ._metrics_types import FileMetric, FunctionMetric
 from ._pillars import pillar_report
 from ._practice import practice_level
 from ._report_document import assemble
+from ._runner import scan_cancelled
 from ._security_work_order import KEY as SECURITY_WORK_ORDER
 from ._security_work_order import carried as carried_work_order
 from ._semantic import semantic_findings
@@ -313,14 +315,13 @@ def _pillars_with_delegation(
     limit of eighty, and adding this inline took it to eighty-eight —
     caught by this tool's gate on the commit that added it.
     """
-    if pillar_path:
-        handed_over = read_delegated(root, pillar_path)
+    if security is None:  # the scan is not started when a document is supplied
+        handed_over = read_delegated(root, pillar_path or "")
         reason = None if handed_over else (
             f"the --security-pillar document {pillar_path} was absent or could not be trusted")
         work_order = None
         work_order_data = None
     else:
-        assert security is not None
         run = security.result()
         handed_over, reason, work_order = run.document, run.reason, run.work_order
         work_order_data = run.work_order_data
@@ -362,7 +363,8 @@ def _attach_policy(report: dict[str, Any], root: Path, config: dict[str, Any],
     """
     if not (changed_revspec and changed_code_limits(config)):
         return
-    touched = {path: {n for n, _ in rows} for path, rows in added_lines(root, changed_revspec).items()}
+    added = added_lines(root, changed_revspec, relative=True)
+    touched = {path: {n for n, _ in rows} for path, rows in added.items()}
     report["policy"] = evaluate_changed_code_policy(function_metrics, touched, config, changed_revspec)
 
 
@@ -390,17 +392,21 @@ def build_report(
     tree = _read_tree(root, config, only_paths)
     # Capture the gate's input before the delegate appends its history.
     git_status = worktree_status(root)
-    with ThreadPoolExecutor(max_workers=1) as worker:
+    cancelled = Event()
+    with ThreadPoolExecutor(max_workers=1, initializer=scan_cancelled.set, initargs=(cancelled,)) as worker:
         security = None
         if not security_pillar:
             security = worker.submit(
                 _security_delegate.run_security_delegate, root, changed_revspec=changed_revspec,
                 timeout_seconds=_security_delegate.security_timeout(config),
             )
-        return _finish_report(
-            root, config, tree, git_status, only_paths, changed_revspec, external_findings,
-            run_analyzers, security_pillar, security,
-        )
+        try:
+            return _finish_report(
+                root, config, tree, git_status, only_paths, changed_revspec, external_findings,
+                run_analyzers, security_pillar, security,
+            )
+        finally:
+            cancelled.set()
 
 
 def _finish_report(

@@ -596,3 +596,15 @@ build_report(pathlib.Path({str(repo)!r}), load_config(None), run_analyzers=True)
     assert "analyzer failed" in done.stderr
     assert time.monotonic() - began < 15, "the failure waited for the scan"
     assert not finished.exists()
+
+
+def test_a_settings_change_runs_no_tool_for_a_language_the_repository_lacks(
+    repo: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Fortran linter over a Python tree examines nothing, and its row would say it ran."""
+    seen = []
+    monkeypatch.setattr(_analysis, "select_runnable", lambda _pool, _root, inventory, *_, **__: (seen.append(inventory), ([], []))[1])
+    _analysis.analyze(repo, load_config(None), only_paths={"pyproject.toml"})
+    (inventory,) = seen
+    assert inventory.applicable(("python",))
+    assert not inventory.applicable(("fortran",))

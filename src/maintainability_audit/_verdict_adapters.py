@@ -30,8 +30,6 @@ class VultureAdapter(BaseAdapter):
     about the population, so it can never supply a denominator.
     """
 
-    reads_whole_tree = True
-
     def __init__(self) -> None:
         super().__init__(
             slug="vulture", emits="verdict", executable="vulture",
@@ -113,8 +111,6 @@ class RuffAdapter(BaseAdapter):
     regardless of how each configured its linter (P2).
     """
 
-    reads_whole_tree = False
-
     def __init__(self) -> None:
         super().__init__(
             slug="ruff", emits="verdict", executable="ruff",
@@ -169,8 +165,6 @@ class FortitudeAdapter(BaseAdapter):
     that.
     """
 
-    reads_whole_tree = False
-
     def __init__(self) -> None:
         super().__init__(
             slug="fortitude", emits="verdict", executable="fortitude",
@@ -209,8 +203,6 @@ class PydocstyleAdapter(BaseAdapter):
     how *much* is documented, this reports where the documentation
     breaches convention. Coverage and conformance are different questions.
     """
-
-    reads_whole_tree = False
 
     def __init__(self) -> None:
         super().__init__(
@@ -293,8 +285,6 @@ class EslintAdapter(BaseAdapter):
     coverage today.
     """
 
-    reads_whole_tree = True
-
     #: Honouring this tool's configuration means running code from the
     #: tree under audit. Selection refuses any adapter that says so.
     executes_audited_configuration = True
@@ -375,8 +365,6 @@ class Flake8Adapter(BaseAdapter):
     shaped by the project's own selected rules, so it contributes
     findings and can never supply a rate (P2).
     """
-
-    reads_whole_tree = False
 
     _LINE = re.compile(r"^(?P<path>.+?):(?P<row>\d+):\d+:\s+(?P<code>\S+)\s+(?P<text>.*)$")
     # flake8's rule families, on ruff's precedent: C9xx is mccabe

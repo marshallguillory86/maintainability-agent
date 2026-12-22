@@ -45,6 +45,8 @@ from typing import Any
 
 from ._delegated_pillar import read_produced
 from ._runner import Invocation, Outcome, run
+from .config import read_operator_file, repository_path
+from .git_tools import run_git
 
 #: The releases this audit runs, and the install command's requirement.
 #:
@@ -92,6 +94,23 @@ REQUIREMENT = "secure-code-agent>=0.12.10,<1"
 #: audits of it reported the pillar unmeasured; 900 is about twice that.
 #: Configurable as `security.timeout_seconds`, through `security_timeout`.
 DEFAULT_TIMEOUT_SECONDS = 900
+
+
+def history_name(root: Path) -> str:
+    """The scan's history, in git's repository-relative spelling."""
+    default = ".secure-code/history.jsonl"
+    name = default
+    try:
+        settings = repository_path(root, None, "secure-code-agent.json")
+        config = json.loads(read_operator_file(settings))
+        outputs = config.get("outputs") if isinstance(config, dict) else None
+        path = outputs.get("history_path") if isinstance(outputs, dict) else None
+        if isinstance(path, str) and path:
+            name = repository_path(root, path, default).relative_to(root.resolve()).as_posix()
+    except (OSError, ValueError, RuntimeError):
+        pass
+    prefix = run_git(["rev-parse", "--show-prefix"], root, strip=False).removesuffix("\n")
+    return prefix + name
 
 
 def security_timeout(config: dict[str, Any]) -> int:

@@ -80,8 +80,6 @@ class LizardAdapter(BaseAdapter):
     denominators verdict emitters cannot.
     """
 
-    reads_whole_tree = False
-
     def __init__(self) -> None:
         super().__init__(
             slug="lizard", emits="metric", executable="lizard",
@@ -160,8 +158,6 @@ class RadonAdapter(BaseAdapter):
     so it disagrees with raw CCN in informative ways.
     """
 
-    reads_whole_tree = False
-
     def __init__(self) -> None:
         super().__init__(
             slug="radon", emits="metric", executable="radon",
@@ -208,8 +204,6 @@ class ComplexipyAdapter(BaseAdapter):
     invocation runs from a scratch directory to avoid dropping a file into
     the tree under audit.
     """
-
-    reads_whole_tree = False
 
     def __init__(self) -> None:
         super().__init__(
@@ -260,8 +254,6 @@ class MultimetricAdapter(BaseAdapter):
     Python. Only the ones this project has a concern for are lifted; the
     rest stay in the retained raw output where a reader can still use them.
     """
-
-    reads_whole_tree = False
 
     # Each metric keeps its own concept. `maintainability_index` is the
     # one radon also reports, so these two genuinely corroborate: same
@@ -333,8 +325,6 @@ class CohesionAdapter(BaseAdapter):
     threshold-free, which is what lets it sit in the corroboration
     machinery rather than the findings list.
     """
-
-    reads_whole_tree = False
 
     _FILE = re.compile(r"^File:\s+(?P<path>.+)$")
     _CLASS = re.compile(r"^\s+Class:\s+(?P<name>\S+)\s+\((?P<line>\d+):\d+\)")

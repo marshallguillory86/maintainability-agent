@@ -232,6 +232,7 @@ def test_module_imported_by_nested_conftest_selects_tests_below_that_conftest(
 
 
 def test_a_helper_between_the_change_and_a_nested_conftest_is_no_distance(tmp_path: Path) -> None:
+    """Covers existing behaviour: the selector on main reached it at any distance; narrowing must not lose it."""
     files = {
         "src/pkg/mod.py": "VALUE = 1\n",
         "tests/_helper.py": "from pkg import mod\n",

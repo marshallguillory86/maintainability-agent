@@ -9,6 +9,7 @@ orchestration to live.
 """
 from __future__ import annotations
 
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -289,8 +290,8 @@ def _attach_semantics(
 
 
 def _pillars_with_delegation(
-    report: dict[str, Any], root: Path, pillar_path: str | None = None,
-    changed_revspec: str | None = None, config: dict[str, Any] | None = None,
+    report: dict[str, Any], root: Path, pillar_path: str | None,
+    security: Future[_security_delegate.DelegateRun] | None,
 ) -> list[dict[str, Any]]:
     """The pillar block, with the delegated security pillar measured.
 
@@ -319,10 +320,8 @@ def _pillars_with_delegation(
         work_order = None
         work_order_data = None
     else:
-        run = _security_delegate.run_security_delegate(
-            root, changed_revspec=changed_revspec,
-            timeout_seconds=_security_delegate.security_timeout(config or {}),
-        )
+        assert security is not None
+        run = security.result()
         handed_over, reason, work_order = run.document, run.reason, run.work_order
         work_order_data = run.work_order_data
         if run.environment:
@@ -388,17 +387,35 @@ def build_report(
     """
     if run_analyzers is None:
         run_analyzers = analyzers_run_default(config)
-    inventory, asset_dirs, source, (files, file_metrics, function_metrics) = _read_tree(
-        root, config, only_paths)
+    tree = _read_tree(root, config, only_paths)
+    # Capture the gate's input before the delegate appends its history.
+    git_status = worktree_status(root)
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        security = None
+        if not security_pillar:
+            security = worker.submit(
+                _security_delegate.run_security_delegate, root, changed_revspec=changed_revspec,
+                timeout_seconds=_security_delegate.security_timeout(config),
+            )
+        return _finish_report(
+            root, config, tree, git_status, only_paths, changed_revspec, external_findings,
+            run_analyzers, security_pillar, security,
+        )
+
+
+def _finish_report(
+    root: Path, config: dict[str, Any], tree: tuple[Any, ...], git_status: str | None,
+    only_paths: set[str] | None, changed_revspec: str | None,
+    external_findings: list[dict[str, Any]] | None, run_analyzers: bool,
+    security_pillar: str | None, security: Future[_security_delegate.DelegateRun] | None,
+) -> dict[str, Any]:
+    inventory, asset_dirs, source, (files, file_metrics, function_metrics) = tree
     # After `collect_metrics`: the analyzer tier completes its criterion
     # set from these readings (see `_analyzer_sections`).
-    analyzer = analyzer_sections(root, config, run_analyzers, function_metrics)
+    analyzer = analyzer_sections(root, config, run_analyzers, function_metrics, only_paths)
     source_files = [p for p in files  # assets keep file length, leave corpus scans (Class 4)
                     if not _in_asset_dir(p.relative_to(root).as_posix(), asset_dirs)]
     dupes, near_duplicates, dead, idioms, risks = _corpus_scans(root, source_files, config, source)
-    # `None` when this is not a worktree, which the clean-worktree
-    # gate must be able to tell apart from an empty status (D37).
-    git_status = worktree_status(root)
     gates, summary = _compute_gates_and_summary(
         root, config, git_status, files, file_metrics, function_metrics, len(dupes), len(risks)
     )
@@ -418,7 +435,7 @@ def build_report(
     _attach_test_suite(report, root, config)
     report["score"] = score_report(report, analyzer["pressures"])
     _attach_after_the_score(report, root, config, function_metrics, source_files, source,
-                            only_paths, changed_revspec, security_pillar)
+                            only_paths, changed_revspec, security_pillar, security)
     return report
 
 
@@ -455,12 +472,13 @@ def _attach_after_the_score(
     report: dict[str, Any], root: Path, config: dict[str, Any], function_metrics: Any,
     source_files: list[Path], source: SourceIndex, only_paths: set[str] | None,
     changed_revspec: str | None, security_pillar: str | None,
+    security: Future[_security_delegate.DelegateRun] | None,
 ) -> None:
     """Everything that reads the sealed score, in the order each depends on the last."""
     _attach_policy(report, root, config, function_metrics, changed_revspec)
     # Condition rolls up aspects; practice stays a separate axis (ADR 007).
     report["practice"] = practice_level(root, config).as_dict()
-    report["pillars"] = _pillars_with_delegation(report, root, security_pillar, changed_revspec, config)
+    report["pillars"] = _pillars_with_delegation(report, root, security_pillar, security)
     _attach_semantics(report, root, config, {p.relative_to(root).as_posix() for p in source_files})
     # After the score is sealed: reported, never rubric input (Decision 19).
     report["test_honesty"] = test_honesty(root, source_files, source)

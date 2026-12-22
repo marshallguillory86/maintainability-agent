@@ -234,6 +234,13 @@ from report-schema normalization: no persisted report is rescored.</p>
   it does not change report schema 3.</li>
 <li><strong>What forces a bump.</strong> Removing or renaming a scoring input, or changing the meaning of an existing field. Adding a new optional field does not, because absent inputs already normalize to <code>Unknown</code> rather than to a value.</li>
 <li><strong><code>beyond_display_cap</code>.</strong> Reports may carry this optional top-level object. For each capped finding list, it contains the rows beyond the display cap, in report order; it is empty when no rows were cut. <code>largest_files</code> carries only rows whose status is <code>warn</code> or <code>fail</code> past its cap. Consumers that need the complete population read the display list followed by its corresponding <code>beyond_display_cap</code> list. This additive key requires no schema bump under the policy above.</li>
+<li><strong><code>analyzer_coverage.by_outcome</code> (D262).</strong> On a changed-only audit, a tool
+  row can include <code>findings_outside_change</code>, a nonnegative integer counting
+  findings omitted because they refer to untouched files. It excludes findings
+  already removed by ownership or path exclusions. <code>findings</code> and <code>measurements</code>
+  count retained readings. Tree-wide rates have no file and are omitted. Both
+  names of a rename and deleted paths count as changed. Full audits omit the
+  field. This optional addition keeps schema version 3.</li>
 <li><strong>Compatibility policy.</strong> <code>normalize_report_evidence</code> accepts version 3 only. An unsupported or absent version raises <code>UnsupportedReportSchema</code>. Nothing is silently interpreted under the latest rubric.</li>
 <li><strong>Non-normalizing consumers are unaffected.</strong> Renderers, SARIF, prompts and baselines read named keys; an added top-level key is inert to them. Verified by comparing a full report before and after this slice: <code>score</code>, <code>summary</code> and <code>history</code> are byte-identical.</li>
 </ul>

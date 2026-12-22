@@ -113,6 +113,13 @@ New reports carry a top-level integer:
   it does not change report schema 3.
 - **What forces a bump.** Removing or renaming a scoring input, or changing the meaning of an existing field. Adding a new optional field does not, because absent inputs already normalize to `Unknown` rather than to a value.
 - **`beyond_display_cap`.** Reports may carry this optional top-level object. For each capped finding list, it contains the rows beyond the display cap, in report order; it is empty when no rows were cut. `largest_files` carries only rows whose status is `warn` or `fail` past its cap. Consumers that need the complete population read the display list followed by its corresponding `beyond_display_cap` list. This additive key requires no schema bump under the policy above.
+- **`analyzer_coverage.by_outcome` (D262).** On a changed-only audit, a tool
+  row can include `findings_outside_change`, a nonnegative integer counting
+  findings omitted because they refer to untouched files. It excludes findings
+  already removed by ownership or path exclusions. `findings` and `measurements`
+  count retained readings. Tree-wide rates have no file and are omitted. Both
+  names of a rename and deleted paths count as changed. Full audits omit the
+  field. This optional addition keeps schema version 3.
 - **Compatibility policy.** `normalize_report_evidence` accepts version 3 only. An unsupported or absent version raises `UnsupportedReportSchema`. Nothing is silently interpreted under the latest rubric.
 - **Non-normalizing consumers are unaffected.** Renderers, SARIF, prompts and baselines read named keys; an added top-level key is inert to them. Verified by comparing a full report before and after this slice: `score`, `summary` and `history` are byte-identical.
 

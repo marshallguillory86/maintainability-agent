@@ -262,13 +262,19 @@ def ignored_untracked_paths(root: Path) -> set[str]:
     return {entry.rstrip("/") for entry in output.split("\0") if entry.strip("/")}
 
 
-def changed_paths(root: Path, revspec: str) -> set[str]:
+def changed_paths(root: Path, revspec: str, *, both_names: bool = False) -> set[str]:
     """Paths touched by `revspec`, as forward-slash relative strings.
 
     `--` terminates the revision list so nothing after it can be read as
     a path or an option, and the revspec is validated before it is
     handed over at all.
     """
+    if both_names:
+        output = run_git(
+            ["diff", "--name-only", "--no-renames", "-z", validate_revspec(revspec), "--"],
+            root, strip=False,
+        )
+        return set(output.split("\0")) - {""}
     output = run_git(["diff", "--name-only", validate_revspec(revspec), "--"], root)
     if not output:
         return set()

@@ -563,8 +563,16 @@ stands, read the <a href="readme.html">README</a>; if you want what is coming, t
 <a href="roadmap.html">roadmap</a>. Neither requires this file.</p>
 <h2 id="unreleased">Unreleased</h2>
 <ul>
-<li>The README's executive summary opens with a six-second video, which plays on
-  GitHub. Elsewhere, such as PyPI, the video's address is shown.</li>
+<li>
+<p><code>--changed-only</code> now reports analyzer findings and measurements for changed
+  files only. The report counts omitted findings by tool. Deletions and both
+  names of a rename count as changes. File-based tools read only eligible
+  changed files, and the security scan runs alongside the analyzers (D262).</p>
+</li>
+<li>
+<p>The README's executive summary opens with a six-second video, which plays on
+  GitHub. Elsewhere, such as PyPI, the video's address is shown.</p>
+</li>
 <li>The pinned analyzer pool is refreshed: mypy 2.5.0, pylint 4.2.1, ruff 0.17.8,
   and three of their dependencies (#339). CI installs these versions; the
   package does not require them.</li>

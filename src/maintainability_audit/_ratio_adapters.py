@@ -54,6 +54,8 @@ class JscpdAdapter(BaseAdapter):
     and each clone as a located finding.
     """
 
+    reads_whole_tree = True
+
     def __init__(self) -> None:
         super().__init__(
             slug="jscpd", emits="both", executable="jscpd",
@@ -129,6 +131,8 @@ class JscpdAdapter(BaseAdapter):
 
 class InterrogateAdapter(BaseAdapter):
     """Docstring coverage as a percentage — a rate the tool computes itself."""
+
+    reads_whole_tree = True
 
     def __init__(self) -> None:
         super().__init__(

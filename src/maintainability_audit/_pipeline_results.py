@@ -21,6 +21,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from ._analysis import Analysis, ToolCoverage
+from ._analyzer_scope import ours_only_extraction
 from ._catalog import PolicyError, settings_from
 from ._discovery import CATALOG_LANGUAGE
 from ._generic import parse_sarif
@@ -44,12 +45,12 @@ def add_pipeline_results(analysis: Analysis, root: Path, config: dict[str, Any])
     except PolicyError:
         return
     for declared in declarations:
-        row, findings = _read_one(root, declared)
+        row, findings = _read_one(root, declared, analysis.only_paths)
         analysis.coverage.append(row)
         analysis.findings.extend(findings)
 
 
-def _read_one(root: Path, declared: dict[str, Any]) -> tuple[ToolCoverage, list]:
+def _read_one(root: Path, declared: dict[str, Any], only_paths: set[str] | None = None) -> tuple[ToolCoverage, list]:
     named = declared["path"]
     covers = tuple(declared["covers"])
     try:
@@ -63,6 +64,7 @@ def _read_one(root: Path, declared: dict[str, Any]) -> tuple[ToolCoverage, list]
             languages=NO_LANGUAGE,
             detail=f"declared in analyzers.pipeline_results as {named}, and not read: {error}",
         ), []
+    extraction = ours_only_extraction(extraction, root, None, (), None, only_paths)
     findings = list(extraction.findings)
     languages = _languages(payload, declared.get("languages") or ())
     stale = path.stat().st_mtime < _last_commit_time(root)
@@ -75,6 +77,7 @@ def _read_one(root: Path, declared: dict[str, Any]) -> tuple[ToolCoverage, list]
     tools = sorted({f.tool for f in findings}) or [_driver(payload) or named]
     return ToolCoverage(
         slug=", ".join(tools), outcome=Outcome.RAN.value, tier="pipeline", concepts=covers,
+        findings_outside_change=extraction.findings_outside_change,
         findings=len(findings), languages=languages, stale=stale, detail=detail,
     ), findings
 

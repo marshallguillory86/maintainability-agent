@@ -21,7 +21,7 @@ from typing import Any
 
 def coverage_notes(coverage: dict[str, Any]) -> list[str]:
     """The gap notes, in the order a reader needs them."""
-    lines: list[str] = []
+    lines = _outside_change(coverage)
     single = coverage.get("concepts_single_source") or []
     if single:
         # Between covered and unexamined. A reader deciding how much
@@ -74,6 +74,21 @@ def coverage_notes(coverage: dict[str, Any]) -> list[str]:
 
     lines.extend(_child_boundary_note(coverage))
     return lines
+
+
+def _outside_change(coverage: dict[str, Any]) -> list[str]:
+    counts = sorted(
+        f"{row['tool']} ({row['findings_outside_change']})"
+        for rows in coverage.get("by_outcome", {}).values()
+        for row in rows if row.get("findings_outside_change")
+    )
+    if not counts:
+        return []
+    return [
+        f"Omitted findings in files this change did not touch — {', '.join(counts)}. "
+        "A full audit lists them.",
+        "",
+    ]
 
 
 def _child_boundary_note(coverage: dict[str, Any]) -> list[str]:

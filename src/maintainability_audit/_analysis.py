@@ -29,9 +29,12 @@ from ._adapters import (
     Extraction,
     exclusions_for,
     measurements_only,
+    merged_extraction,
+    merged_result,
     set_tool_acquisition,
+    silent_failure,
 )
-from ._analyzer_scope import apply_staleness
+from ._analyzer_scope import apply_staleness, changed_targets
 from ._analyzer_scope import ours_only as ours_only  # noqa: PLC0414 - re-export
 from ._analyzer_scope import ours_only_extraction as _ours_only_extraction
 from ._built_ins import BUILT_IN_SOURCES
@@ -93,6 +96,7 @@ class ToolCoverage:
     parse_error: str | None = None
     raw: str = ""
     truncated: bool = False
+    findings_outside_change: int | None = None
 
     @property
     def contributed(self) -> bool:
@@ -122,6 +126,7 @@ class Analysis:
     # Set when the pool could not be resolved at all — a broken config,
     # a missing catalog. Distinct from "every tool was unavailable".
     error: str | None = None
+    only_paths: set[str] | None = None
 
     def _concerns_from(self, tier: str) -> set[str]:
         """Concerns examined by one tier of source."""
@@ -277,7 +282,8 @@ def _deselected_outcome(reason: str) -> str:
     return "no-adapter"
 
 
-def analyze(root: Path, config: dict[str, Any], probe: Probe | None = None) -> Analysis:
+def analyze(root: Path, config: dict[str, Any], probe: Probe | None = None,
+            only_paths: set[str] | None = None) -> Analysis:
     """Run the configured analyzer pool over `root`.
 
     Never raises. A configuration this cannot resolve is recorded as an
@@ -291,6 +297,7 @@ def analyze(root: Path, config: dict[str, Any], probe: Probe | None = None) -> A
         return Analysis(error=str(error))
 
     analysis = Analysis(
+        only_paths=only_paths,
         depth=settings["depth"],
         license_policy=settings["license_policy"],
         concerns=tuple(settings["concerns"]),
@@ -307,10 +314,20 @@ def analyze(root: Path, config: dict[str, Any], probe: Probe | None = None) -> A
     # marked inapplicable afterwards. A tool the inventory rules out is
     # never in the set that gets probed or spawned; it survives as
     # stated evidence instead.
+    selection = inventory
+    if only_paths is not None:
+        # A deletion can remove the last file of a language.
+        touched = {KNOWN_SOURCE_SUFFIXES[Path(p).suffix]: 0 for p in only_paths
+                   if Path(p).suffix in KNOWN_SOURCE_SUFFIXES}
+        selection = replace(inventory, languages=touched | inventory.languages)
     runnable, deselected = select_runnable(
-        pool, root, inventory, excludes,
+        pool, root, selection, excludes,
         class_dirs=tuple(settings.get("class_dirs") or ()))
-    analysis.coverage.extend(_deselected_row(fact) for fact in deselected)
+    for fact in deselected:
+        row = _deselected_row(fact)
+        if only_paths is not None and row.inventory_filtered:
+            row = replace(row, detail="no file this tool reads changed")
+        analysis.coverage.append(row)
     for selected in runnable:
         analysis.coverage.append(_cover_one(
             selected, root, probe, timeout, analysis, excludes, inventory))
@@ -380,7 +397,7 @@ class RepositoryModifiedError(Exception):
 
 def _run_one(root: Path, adapter: Any, probe: Probe, timeout: int,
              analysis: Analysis, excludes: Sequence[str] = (),
-             inventory: Any = None) -> ToolCoverage:
+             inventory: Any = None, reads: tuple[str, ...] = ()) -> ToolCoverage:
     """One tool, start to finish. Cannot raise.
 
     The broad catch is deliberate and sits here rather than in the
@@ -392,7 +409,13 @@ def _run_one(root: Path, adapter: Any, probe: Probe, timeout: int,
     unguarded path is not one.
     """
     try:
-        return _attempt(root, adapter, probe, timeout, analysis, excludes, inventory)
+        files = changed_targets(root, adapter, reads, excludes, analysis.only_paths)
+        if files == ():
+            return ToolCoverage(
+                slug=adapter.slug, outcome="not-applicable", concepts=tuple(adapter.concepts),
+                detail="no file this tool reads changed",
+            )
+        return _attempt(root, adapter, probe, timeout, analysis, excludes, inventory, files)
     except RepositoryModifiedError:
         # Not an adapter defect to record quietly: the audited tree changed.
         raise
@@ -426,13 +449,13 @@ def _cover_one(selected: Selected, root: Path, probe: Probe, timeout: int,
     adapter, reads = selected.adapter, selected.reads
     # No `adapter is None` branch: selection already routed those to
     # a no-adapter row, so everything reaching here is invokable.
-    recorded = _run_one(root, adapter, probe, timeout, analysis, excludes, inventory)
+    recorded = _run_one(root, adapter, probe, timeout, analysis, excludes, inventory, reads)
     return replace(recorded, languages=reads)
 
 
 def _attempt(root: Path, adapter: Any, probe: Probe, timeout: int,
              analysis: Analysis, excludes: Sequence[str] = (),
-             inventory: Any = None) -> ToolCoverage:
+             inventory: Any = None, files: tuple[str, ...] | None = None) -> ToolCoverage:
     finds_targets = getattr(adapter, "has_targets", None)
     if finds_targets is not None and not finds_targets(root, excludes):
         # Nothing this adapter reads exists, so nothing else matters —
@@ -471,7 +494,7 @@ def _attempt(root: Path, adapter: Any, probe: Probe, timeout: int,
                 "add one to have its findings reported"
             ),
         )
-    return _ran(root, adapter, recorded, timeout, analysis, excludes, inventory)
+    return _ran(root, adapter, recorded, timeout, analysis, excludes, inventory, files)
 
 
 def _no_targets(adapter: Any) -> ToolCoverage:
@@ -488,14 +511,15 @@ def _no_targets(adapter: Any) -> ToolCoverage:
 
 
 def _ran(root: Path, adapter: Any, recorded: str | None, timeout: int,
-         analysis: Analysis, excludes: Sequence[str], inventory: Any) -> ToolCoverage:
+         analysis: Analysis, excludes: Sequence[str], inventory: Any,
+         files: tuple[str, ...] | None = None) -> ToolCoverage:
     """Run a usable, configured tool, collect what it said, and record the row."""
-    result, parsed = _run_batches(adapter, root, excludes, timeout)
-    result = _silent_failure(adapter.slug, result, parsed)
+    result, parsed = _run_batches(adapter, root, excludes, timeout, files)
+    result = silent_failure(adapter.slug, result, parsed)
     # Filtered before the counts are taken, not after. Recording 48
     # measurements and reporting 6 describes an activity rather than a
     # result, which is the defect this project keeps finding.
-    extraction = _ours_only_extraction(parsed, root, adapter, excludes, inventory)
+    extraction = _ours_only_extraction(parsed, root, adapter, excludes, inventory, analysis.only_paths)
     # ADR 012: an artifact-read tool states its staleness on the row it
     # ran on, and its findings are labeled when the bytecode is older
     # than the source — the method existing was not the promise
@@ -510,6 +534,7 @@ def _ran(root: Path, adapter: Any, recorded: str | None, timeout: int,
         detail=result.detail,
         measurements=len(measurements_only(extraction, adapter)),
         findings=len(extraction.findings),
+        findings_outside_change=extraction.findings_outside_change,
         concepts=tuple(adapter.concepts),
         duration_seconds=round(result.duration_seconds, 3),
         parse_error=extraction.parse_error,
@@ -522,7 +547,7 @@ def _ran(root: Path, adapter: Any, recorded: str | None, timeout: int,
 
 
 def _run_batches(adapter: Any, root: Path, excludes: Sequence[str],
-                 timeout: int) -> tuple[ToolResult, Extraction]:
+                 timeout: int, files: tuple[str, ...] | None = None) -> tuple[ToolResult, Extraction]:
     """Every run the adapter needs, each parsed as it finishes, then merged.
 
     A tool handed explicit files runs once per batch that fits a command
@@ -531,7 +556,10 @@ def _run_batches(adapter: Any, root: Path, excludes: Sequence[str],
     is the tool's: a partial reading must not pass for a whole one.
     """
     planned = getattr(adapter, "invocations", None)
-    invocations = planned(root, excludes) if planned else [adapter.invocation(root, excludes=excludes)]
+    if files is not None:
+        invocations = adapter.invocations(root, excludes, files=files)
+    else:
+        invocations = planned(root, excludes) if planned else [adapter.invocation(root, excludes=excludes)]
     results: list[ToolResult] = []
     parsed: list[Extraction] = []
     before = tracked_state(root)
@@ -541,52 +569,21 @@ def _run_batches(adapter: Any, root: Path, excludes: Sequence[str],
         parsed.append(adapter.parse(result))
         if not result.usable:
             break
-    after = tracked_state(root) if before is not None else None
-    if before is not None and after is not None and after != before:
-        changed = changed_tracked_paths(before, after)
+    changed = _modified_paths(root, before)
+    if changed:
         raise RepositoryModifiedError(
             f"{adapter.slug} modified the audited repository: {', '.join(changed)}. "
             "The audit never edits source; restore these files and report the adapter.")
     if len(results) == 1:
         return results[0], parsed[0]
-    return _merged_result(results, len(invocations)), _merged_extraction(parsed)
+    return merged_result(results, len(invocations)), merged_extraction(parsed)
 
 
-def _silent_failure(slug: str, result: ToolResult, parsed: Extraction) -> ToolResult:
-    """A tool that wrote nothing failed, whatever its exit code says.
-
-    pylint's argument error exits 2, which is also its "error messages
-    issued" bit, so a run that analysed nothing counted as one that worked
-    and its empty output was reported as unreadable JSON while stderr held
-    the reason. secure-code-agent recorded the same class as its D30: let
-    the output decide, and let the failure carry what the tool said.
-    """
-    if not (parsed.parse_error and result.usable and not (result.stdout or "").strip()):
-        return result
-    said = " ".join((result.stderr or "").split())[:400]
-    if not said:
-        return result
-    return replace(result, outcome=Outcome.FAILED,
-                   detail=f"{slug} exited {result.exit_code} and wrote no output; it said: {said}")
-
-
-def _merged_result(results: list[ToolResult], planned: int) -> ToolResult:
-    failed = next((r for r in results if not r.usable), None)
-    basis = failed or results[0]
-    detail = (f"batch {len(results)} of {planned} failed: {failed.detail}" if failed
-              else f"read in {planned} batches, one command line each")
-    return replace(basis, detail=detail,
-                   duration_seconds=sum(r.duration_seconds for r in results))
-
-
-def _merged_extraction(parsed: list[Extraction]) -> Extraction:
-    return Extraction(
-        measurements=tuple(m for e in parsed for m in e.measurements),
-        findings=tuple(f for e in parsed for f in e.findings),
-        parse_error=next((e.parse_error for e in parsed if e.parse_error), None),
-        raw="\n".join(e.raw for e in parsed if e.raw),
-        truncated=any(e.truncated for e in parsed),
-    )
+def _modified_paths(root: Path, before: dict[str, str] | None) -> list[str]:
+    if before is None or (after := tracked_state(root)) is None:
+        return []
+    return [name for name in changed_tracked_paths(before, after)
+            if name != ".secure-code/history.jsonl"]
 
 
 def _collect(extraction: Extraction, adapter: Any, analysis: Analysis) -> None:

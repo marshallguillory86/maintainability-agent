@@ -12,8 +12,45 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from ._adapters import Extraction
+from ._adapters import Exclusions, Extraction
+from ._discovery import CATALOG_LANGUAGE
+from ._metric_adapters import expand_files
+from ._metrics_types import KNOWN_SOURCE_SUFFIXES
+from ._walk import normalize_source_path
 from .metrics import is_excluded
+
+
+def changed_targets(
+    root: Path, adapter: Any, reads: tuple[str, ...], excludes: Sequence[str],
+    only_paths: set[str] | None,
+) -> tuple[str, ...] | None:
+    """None keeps the normal invocation. An empty tuple skips the tool."""
+    if only_paths is None:
+        return None
+    suffixes = tuple(
+        suffix for suffix, language in KNOWN_SOURCE_SUFFIXES.items()
+        if not reads or CATALOG_LANGUAGE.get(language) in reads
+    )
+    changed = {name for name in only_paths if Path(name).suffix in suffixes}
+    if not changed:
+        return ()
+    if adapter.reads_whole_tree:
+        return None if _has_change(changed, excludes) else ()
+    base = root.resolve()
+    files = adapter.target_files(base, excludes)
+    if files is None:
+        files = expand_files(base, excludes, suffixes)
+    return tuple(path for path in files if Path(path).relative_to(base).as_posix() in changed)
+
+
+def _has_change(changed: set[str], excludes: Sequence[str]) -> bool:
+    # A deleted path cannot be found by walking the current tree.
+    patterns = list(excludes)
+    locations = excludes if isinstance(excludes, Exclusions) else Exclusions()
+    return any(
+        not is_excluded(name, patterns) and not locations.covers(name)
+        for name in changed
+    )
 
 
 def ours_only(
@@ -109,9 +146,14 @@ def apply_staleness(adapter: Any, root: Path, excludes: Any,
     return evidence, extraction
 
 
+def _in_change(root: Path, path: str, only_paths: set[str]) -> bool:
+    relative = _reported_path(path, root).removeprefix("./")
+    return relative in only_paths or normalize_source_path(root, relative) in only_paths
+
+
 def ours_only_extraction(
     extraction: Extraction, root: Path, adapter: Any,
-    excludes: Sequence[str], inventory: Any,
+    excludes: Sequence[str], inventory: Any, only_paths: set[str] | None = None,
 ) -> Extraction:
     """The backstop, applied per tool before its contribution is counted.
 
@@ -124,15 +166,28 @@ def ours_only_extraction(
     matcher, whatever the tool made of the spelling it was handed (D259).
     """
     extraction = _without_excluded(extraction, root, excludes)
-    if inventory is None:
+    if inventory is not None:
+        told = (
+            adapter.received_trees(excludes)
+            if hasattr(adapter, "received_trees")
+            else bool(getattr(excludes, "trees", ()))
+        )
+        extraction = replace(
+            extraction,
+            measurements=tuple(ours_only(list(extraction.measurements), root, inventory, told)),
+            findings=tuple(ours_only(list(extraction.findings), root, inventory, told)),
+        )
+    if only_paths is None:
         return extraction
-    told = (
-        adapter.received_trees(excludes)
-        if hasattr(adapter, "received_trees")
-        else bool(getattr(excludes, "trees", ()))
-    )
+    return _changed_readings(extraction, root, only_paths)
+
+
+def _changed_readings(extraction: Extraction, root: Path, only_paths: set[str]) -> Extraction:
+    paths = {item.path for item in (*extraction.measurements, *extraction.findings) if item.path}
+    kept = {path for path in paths if _in_change(root, path, only_paths)}
     return replace(
         extraction,
-        measurements=tuple(ours_only(list(extraction.measurements), root, inventory, told)),
-        findings=tuple(ours_only(list(extraction.findings), root, inventory, told)),
+        measurements=tuple(m for m in extraction.measurements if m.path in kept),
+        findings=tuple(f for f in extraction.findings if f.path in kept),
+        findings_outside_change=sum(bool(f.path) and f.path not in kept for f in extraction.findings),
     )

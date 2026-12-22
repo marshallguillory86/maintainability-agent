@@ -9627,9 +9627,39 @@ tests/test_suite_isolation.py.
 
 *Mutation:* the selection tests were committed first and failed before the fix.
 
+### D262 — Closed: an audit of a change read and reported the whole repository (High)
+
+Found on 2026-12-22 while measuring why a changed-only audit is slow. The list of
+changed files never reached the external analyzers, so each read the whole tree,
+and what they said about untouched files was reported as part of the change. On
+a six-file change here, 4,472 of 4,504 analyzer findings were about files the
+change did not touch. Their readings could also move individual scores. The
+README promises to "audit the diff".
+
+Closed on 2026-12-22: a tool that judges one file at a time is handed only the
+changed files. A tool whose findings depend on other files still reads the whole
+tree. Either way only readings about changed files are kept, and the report says
+how many findings were left out, by tool, and that a full audit lists them.
+Deleted files and both names of a rename count as changes. The security scan
+runs beside the analyzers. `--fail-on-gate` never read analyzer findings and
+still does not.
+
+Measured on that change, one run each on the same busy machine: 79.3 s before,
+43.1 s after, with the same 32 findings on the changed files.
+
+*Closing tests:* test_only_what_changed_is_reported_whatever_the_tool_read,
+test_the_report_counts_what_it_left_out_by_tool,
+test_a_reader_is_told_what_was_left_out_and_how_to_see_it,
+test_no_reading_of_a_changed_file_is_lost,
+test_a_tool_that_reads_one_file_at_a_time_is_never_handed_a_deleted_one and
+test_the_security_scan_runs_beside_the_analyzers in
+tests/test_changed_only_reads_what_changed.py.
+
+*Mutation:* the tests were committed first and failed before the fix.
+
 ## Disposition
 
-**Every entry is closed.** D261 closed on 2026-12-22: a push runs the tests nearest its change, not the whole suite. D259 and D260 closed on 2026-12-07: excluded files stay out of the external analyzers' findings, and skip text inside a string is not a skip. D258 closed on 2026-12-07: the one workflow that took typed input, beside a secret, is removed. D257 closed on 2026-12-07: an exclusion for `.git/` also hid `.github/` from Checkov, so no workflow was scanned. On 2026-12-06 the operator reopened the stopped project for its open defects only ("fix the open defects"). D256 closed: the scorer sums with `math.fsum`, so one corpus row reads 3.4 on Python 3.11 and 3.12 alike, where 3.11 read 3.3. D253 closed: a calibration row measured off the tag carries the `+dev` label. D252 closed: the unpaired-hotspot characterization now reaches its cap, and a test holds it there.
+**Every entry is closed.** D262 closed on 2026-12-22: an audit of a change reads and reports the change. D261 closed on 2026-12-22: a push runs the tests nearest its change, not the whole suite. D259 and D260 closed on 2026-12-07: excluded files stay out of the external analyzers' findings, and skip text inside a string is not a skip. D258 closed on 2026-12-07: the one workflow that took typed input, beside a secret, is removed. D257 closed on 2026-12-07: an exclusion for `.git/` also hid `.github/` from Checkov, so no workflow was scanned. On 2026-12-06 the operator reopened the stopped project for its open defects only ("fix the open defects"). D256 closed: the scorer sums with `math.fsum`, so one corpus row reads 3.4 on Python 3.11 and 3.12 alike, where 3.11 read 3.3. D253 closed: a calibration row measured off the tag carries the `+dev` label. D252 closed: the unpaired-hotspot characterization now reaches its cap, and a test holds it there.
 
 D254 and D255 closed on 2026-12-05, before the JavaScript reader merged: an unclosed regex stalled the audit for minutes, and re-bound names, template reads and braces in substitution strings made stated expectations look computed.
 

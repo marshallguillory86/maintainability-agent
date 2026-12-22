@@ -43,6 +43,8 @@ class PmdAdapter(BaseAdapter):
     complexipy and multimetric.
     """
 
+    reads_whole_tree = False
+
     _RULESET = (
         "category/java/design.xml/CognitiveComplexity,"
         "category/java/design.xml/CyclomaticComplexity"
@@ -154,6 +156,8 @@ class CheckstyleAdapter(BaseAdapter):
     an empty list from ever spawning the CLI.
     """
 
+    reads_whole_tree = False
+
     def __init__(self) -> None:
         super().__init__(
             slug="checkstyle", emits="verdict", executable="checkstyle",
@@ -232,6 +236,8 @@ class SpotBugsAdapter(BaseAdapter):
     is said, because two runs with different staleness are not
     silently comparable (P8).
     """
+
+    reads_whole_tree = True
 
     _DEFAULT_CLASS_DIRS = ("target/classes", "build/classes")
     # The remedy the environment work order carries when a Java tree

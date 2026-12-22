@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Protocol
 
 from ._metrics_types import Finding, Measurement
-from ._runner import Invocation, ToolResult, batches
+from ._runner import Invocation, Outcome, ToolResult, batches
 
 
 class Exclusions(tuple):  # noqa: SLOT001 - attribute is set once in __new__
@@ -217,6 +217,44 @@ class Extraction:
     # value.
     raw: str = ""
     truncated: bool = False
+    findings_outside_change: int | None = None
+
+
+def silent_failure(slug: str, result: ToolResult, parsed: Extraction) -> ToolResult:
+    """A tool that wrote nothing failed, whatever its exit code says.
+
+    pylint's argument error exits 2, which is also its "error messages
+    issued" bit, so a run that analysed nothing counted as one that worked
+    and its empty output was reported as unreadable JSON while stderr held
+    the reason. secure-code-agent recorded the same class as its D30: let
+    the output decide, and let the failure carry what the tool said.
+    """
+    if not (parsed.parse_error and result.usable and not (result.stdout or "").strip()):
+        return result
+    said = " ".join((result.stderr or "").split())[:400]
+    if not said:
+        return result
+    return replace(result, outcome=Outcome.FAILED,
+                   detail=f"{slug} exited {result.exit_code} and wrote no output; it said: {said}")
+
+
+def merged_result(results: list[ToolResult], planned: int) -> ToolResult:
+    failed = next((r for r in results if not r.usable), None)
+    basis = failed or results[0]
+    detail = (f"batch {len(results)} of {planned} failed: {failed.detail}" if failed
+              else f"read in {planned} batches, one command line each")
+    return replace(basis, detail=detail,
+                   duration_seconds=sum(r.duration_seconds for r in results))
+
+
+def merged_extraction(parsed: list[Extraction]) -> Extraction:
+    return Extraction(
+        measurements=tuple(m for e in parsed for m in e.measurements),
+        findings=tuple(f for e in parsed for f in e.findings),
+        parse_error=next((e.parse_error for e in parsed if e.parse_error), None),
+        raw="\n".join(e.raw for e in parsed if e.raw),
+        truncated=any(e.truncated for e in parsed),
+    )
 
 
 class Adapter(Protocol):
@@ -469,14 +507,18 @@ class BaseAdapter(_OutputReading):
         """The explicit files this tool is handed, or None when it walks a directory."""
         return None
 
-    def invocations(self, root: Path, excludes: Sequence[str] = ()) -> list[Invocation]:
-        """Every run needed to read the whole tree.
+    def invocations(self, root: Path, excludes: Sequence[str] = (),
+                    files: tuple[str, ...] | None = None) -> list[Invocation]:
+        """Every run needed to read the supplied files or the whole tree.
 
         One, for a tool that walks a directory. For a tool handed explicit
         files, one per batch that fits a command line — the list used to
         be cut to one argv instead, so the largest trees were read in part.
         """
-        files = self.target_files(root, excludes)
+        if files is None:
+            files = self.target_files(root, excludes)
+        elif not files:
+            return []
         if not files:
             return [self.invocation(root, excludes=excludes)]
         return [self.invocation(root, batch, excludes=excludes) for batch in batches(files)]

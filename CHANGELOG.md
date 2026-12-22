@@ -12,6 +12,11 @@ stands, read the [README](README.md); if you want what is coming, the
 
 ## Unreleased
 
+- `--changed-only` now reports analyzer findings and measurements for changed
+  files only. The report counts omitted findings by tool. Deletions and both
+  names of a rename count as changes. File-based tools read only eligible
+  changed files, and the security scan runs alongside the analyzers (D262).
+
 - The README's executive summary opens with a six-second video, which plays on
   GitHub. Elsewhere, such as PyPI, the video's address is shown.
 - The pinned analyzer pool is refreshed: mypy 2.5.0, pylint 4.2.1, ruff 0.17.8,

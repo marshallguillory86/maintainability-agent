@@ -168,6 +168,8 @@ def _coverage_entry(item: ToolCoverage) -> dict[str, Any]:
         entry["measurements"] = item.measurements
         entry["findings"] = item.findings
         entry["seconds"] = item.duration_seconds
+    if item.findings_outside_change is not None:
+        entry["findings_outside_change"] = item.findings_outside_change
     if item.truncated:
         # The raw output was cut at the inline limit (ADR 008-19): a
         # reader weighing this row's evidence is owed that fact.

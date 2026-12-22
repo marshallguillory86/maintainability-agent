@@ -35,6 +35,7 @@ def analyzer_sections(
     config: dict[str, Any],
     run_analyzers: bool,
     function_metrics: list[FunctionMetric],
+    only_paths: set[str] | None = None,
 ) -> dict[str, Any]:
     """The three analyzer sections, or their empty forms.
 
@@ -46,7 +47,7 @@ def analyzer_sections(
     if not run_analyzers:
         return {"coverage": None, "findings": [], "measurements": {},
                 "pressures": None, "environment": []}
-    analysis = analyze(root, config)
+    analysis = analyze(root, config) if only_paths is None else analyze(root, config, only_paths=only_paths)
     # Decision 17: the files the developer's own pipeline wrote, read
     # beside what this run's analyzers produced.
     add_pipeline_results(analysis, root, config)

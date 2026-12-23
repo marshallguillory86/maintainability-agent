@@ -60,6 +60,8 @@ def test_the_example_report_shows_the_work_orders_and_their_prompts() -> None:
     assert prompts, "the example has no copy-paste prompts"
     assert prompts.count("<pre") >= 3, "too few prompts to show what the tool is for"
     assert re.search(r"<h2[^>]*>\s*Work order", html)
+    assert "/requests" in html and "github.com/psf/requests" in README, "the README does not say whose code it is"
+    assert "Security Work Order" not in html, "no security claims about someone else's project"
 
 
 def test_the_repositorys_own_audit_is_published_beside_the_example() -> None:

@@ -95,7 +95,10 @@ python3 tools/stamp_version.py   # 2. writes the four documents that state it
 #    2b. regenerate two reports, each from a copy at a neutral path with
 #        the tool installed at a neutral path (a report prints both), and
 #        set the README's "See it" caption to the new version:
-#        docs/example-report.html from examples/demo, which has work orders,
+#        docs/example-report.html from a full clone of psf/requests with
+#        maintainability-audit.example.json and the analyzer pool. Leave its
+#        security out (--security-pillar with a file that does not exist):
+#        we do not publish security claims about other people's code.
 #        docs/self-audit-report.html from this repository
 # 3. add the CHANGELOG entry (## X.Y.Z)
 # 4. open the version-bump PR and merge it to main

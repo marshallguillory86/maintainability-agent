@@ -81,4 +81,6 @@ def test_the_scout_is_given_every_known_defect() -> None:
     assert known, "no defect was read from the register"
     listed = [line.removeprefix("- ") for line in INDEX.read_text(encoding="utf-8").splitlines() if line.startswith("- ")]
     assert listed == known, f"write one line per register heading to {INDEX.relative_to(ROOT)}"
-    assert INDEX.relative_to(ROOT).as_posix() in SOURCE.read_text(encoding="utf-8")
+    prompt = " ".join(SOURCE.read_text(encoding="utf-8").split())
+    assert INDEX.relative_to(ROOT).as_posix() in prompt
+    assert "file it as a regression" in prompt, "every defect listed is closed; one that is back must be filed"

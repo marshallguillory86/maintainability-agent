@@ -58,7 +58,10 @@ an implementation task. Do not execute repository code.
    the relevant implementation, tests, and documentation, plus
    `docs/roadmap.md` for known or already-considered work.
    Read `.github/aw/known-defects.md`: it lists every defect already recorded,
-   one line each. A candidate that matches one is not new. The full register is
+   one line each. A match that is still open is a duplicate: drop it. A match
+   marked Closed was fixed, so if the code on the default branch still fails
+   that way, the fix has broken: file it as a regression and cite its D-number.
+   If the code no longer fails that way, drop it. The full register is
    too large for these tools: reading it fails and `search_code` finds nothing
    in it, which is not evidence that a defect is new.
 2. Prefer a concrete failure path or missing falsifier over stylistic

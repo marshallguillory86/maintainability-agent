@@ -63,7 +63,9 @@ def test_the_example_report_shows_the_work_orders_and_their_prompts() -> None:
     assert prompts.count("<pre") >= 3, "too few prompts to show what the tool is for"
     assert re.search(r"<h2[^>]*>\s*Work order", html)
     assert "/requests" in html and "github.com/psf/requests" in README, "the README does not say whose code it is"
-    assert "Security Work Order" not in html, "no security claims about someone else's project"
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    assert "security delegated — — not measured" in text, "no security claims about someone else's project"
+    assert "Security Work Order" not in html
 
 
 def _headline(name: str) -> tuple[str, int]:
@@ -73,6 +75,16 @@ def _headline(name: str) -> tuple[str, int]:
     grade, total = re.search(r"grade ([A-F])\b", text), re.search(r"Total findings (\d+)", text)
     assert grade and total, f"{name} states no grade or no total"
     return grade.group(1), int(total.group(1))
+
+
+def test_our_own_two_audits_were_made_with_the_same_settings() -> None:
+    """A looser limit would show as an improvement that nobody made."""
+    def limits(name: str) -> list[str]:
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", (DOCS / name).read_text(encoding="utf-8")))
+        found = re.findall(r"depth \w+, license policy [\w-]+|version \d+\.\d+\.\d+ thresholds", text)
+        assert found, f"{name} states no settings"
+        return found
+    assert limits("self-audit-1.0.0.html") == limits("self-audit-report.html")
 
 
 def test_the_readme_says_what_our_own_two_audits_say() -> None:

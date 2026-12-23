@@ -8,7 +8,7 @@
 [![Self-audit](https://img.shields.io/github/actions/workflow/status/marshallguillory86/maintainability-agent/maintainability.yml?branch=main&label=self-audit)](https://github.com/marshallguillory86/maintainability-agent/actions/workflows/maintainability.yml)
 [![Downloads](https://img.shields.io/pypi/dm/maintainability-agent)](https://pypistats.org/packages/maintainability-agent)
 
-**See it:** [an example HTML report](https://maintainability-agent.techportfolio.monster/example-report.html) of the [Requests](https://github.com/psf/requests) library at 5.3.3, with a work order and a copy-paste prompt for each finding · this repository audited by itself, [then](https://maintainability-agent.techportfolio.monster/self-audit-1.0.0.html) (version 1.0.0: grade C, 14 findings) and [now](https://maintainability-agent.techportfolio.monster/self-audit-report.html) (grade B, none) ·
+**See it:** [an example HTML report](https://maintainability-agent.techportfolio.monster/example-report.html) of the [Requests](https://github.com/psf/requests) library at 5.3.3, with a work order and a copy-paste prompt for each finding · this repository audited by itself, [then](https://maintainability-agent.techportfolio.monster/self-audit-1.0.0.html) (version 1.0.0: grade C, 10 findings) and [now](https://maintainability-agent.techportfolio.monster/self-audit-report.html) (grade B, none), under the same settings ·
 [the documentation, rendered](https://maintainability-agent.techportfolio.monster/html/)
 
 ![maintainability-agent — a deterministic audit whose output is a bounded work order for your AI coding agent: fix exactly these findings, refactor nothing else](https://raw.githubusercontent.com/marshallguillory86/maintainability-agent/main/docs/cover.png)

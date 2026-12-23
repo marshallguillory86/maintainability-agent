@@ -91,13 +91,17 @@ python3 tools/stamp_version.py   # 2. writes the four documents that state it
 #    2b. regenerate two reports, each from a copy at a neutral path with
 #        the tool installed at a neutral path (a report prints both), and
 #        set the README's &quot;See it&quot; caption to the new version:
-#        docs/example-report.html from a full clone of psf/requests with
-#        maintainability-audit.example.json and the analyzer pool. Leave its
-#        security out (--security-pillar with a file that does not exist):
-#        we do not publish security claims about other people's code.
-#        docs/self-audit-report.html from this repository. The one of
-#        version 1.0.0 beside it stays as it is; keep the README's &quot;now&quot;
-#        grade and finding count true to the new report.
+#        docs/example-report.html from a full clone of psf/requests, and
+#        docs/self-audit-report.html from this repository. For each:
+#          XDG_CONFIG_HOME=/some/empty/folder maintainability-agent \
+#            --root CLONE --config CONFIG --analyzers --format html --output FILE
+#        so your own settings stay out of it. CONFIG is
+#        maintainability-audit.example.json for Requests, with
+#        --security-pillar naming a file that does not exist: we do not
+#        publish security claims about other people's code. For this
+#        repository it is maintainability-agent.json. When that file has
+#        changed, regenerate self-audit-1.0.0.html from tag v1.0.0 with the
+#        new one too, or the two reports no longer compare.
 # 3. add the CHANGELOG entry (## X.Y.Z)
 # 4. open the version-bump PR and merge it to main
 # 5. the releasing session approves the pypi deployment through the API

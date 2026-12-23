@@ -16,7 +16,6 @@ from maintainability_audit import __version__
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 REPORT = DOCS / "example-report.html"
-SELF_AUDIT = DOCS / "self-audit-report.html"
 DOMAIN = (DOCS / "CNAME").read_text(encoding="utf-8").strip()
 PAGES = f"https://{DOMAIN}/"
 README = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -64,10 +63,21 @@ def test_the_example_report_shows_the_work_orders_and_their_prompts() -> None:
     assert "Security Work Order" not in html, "no security claims about someone else's project"
 
 
-def test_the_repositorys_own_audit_is_published_beside_the_example() -> None:
-    assert SELF_AUDIT.is_file()
-    assert "Verified" in SELF_AUDIT.read_text(encoding="utf-8") or "grade" in SELF_AUDIT.read_text(encoding="utf-8")
-    assert f"{PAGES}self-audit-report.html" in README
+def _headline(name: str) -> tuple[str, int]:
+    """The grade and the number of findings a published report states."""
+    html = (DOCS / name).read_text(encoding="utf-8")
+    text = re.sub(r"\s+", " ", re.sub(r"<style.*?</style>|<[^>]+>", " ", html, flags=re.DOTALL))
+    grade, total = re.search(r"grade ([A-F])\b", text), re.search(r"Total findings (\d+)", text)
+    assert grade and total, f"{name} states no grade or no total"
+    return grade.group(1), int(total.group(1))
+
+
+def test_the_readme_says_what_our_own_two_audits_say() -> None:
+    line = next(row for row in README.splitlines() if f"{PAGES}self-audit-report.html" in row)
+    then_grade, then_total = _headline("self-audit-1.0.0.html")
+    now_grade, now_total = _headline("self-audit-report.html")
+    assert f"{PAGES}self-audit-1.0.0.html) (version 1.0.0: grade {then_grade}, {then_total} findings)" in line
+    assert f"(grade {now_grade}, {now_total or 'none'})" in line
 
 
 def test_the_readme_links_the_report_through_pages_at_the_current_version() -> None:
@@ -77,7 +87,8 @@ def test_the_readme_links_the_report_through_pages_at_the_current_version() -> N
     )
 
     assert line
-    assert re.findall(r"\b\d+\.\d+\.\d+\b", line) == [__version__]
+    # Not 1.0.0, the version one of our own audits is of.
+    assert re.findall(r" at (\d+\.\d+\.\d+)\b", line) == [__version__]
 
 
 def test_the_readme_links_the_rendered_docs_through_pages() -> None:

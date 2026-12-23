@@ -12,6 +12,10 @@ stands, read the [README](README.md); if you want what is coming, the
 
 ## Unreleased
 
+- The example report linked from the README is now an audit of the Requests
+  library, with its work order and a copy-paste prompt for each finding. It was
+  this repository's own audit, which had nothing to fix; that report is still
+  published, beside one of version 1.0.0 made with the same tool and settings.
 - The README's executive summary opens with a six-second video, which plays on
   GitHub. Elsewhere, such as PyPI, the video's address is shown.
 - The pinned analyzer pool is refreshed: mypy 2.5.0, pylint 4.2.1, ruff 0.17.8,

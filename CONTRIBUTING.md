@@ -92,9 +92,21 @@ is the shared release decision.
 #    `pyproject.toml` derives it and `config.py` re-exports it (D198);
 #    writing it into either again fails the suite.
 python3 tools/stamp_version.py   # 2. writes the four documents that state it
-#    2b. regenerate docs/example-report.html from a clean checkout at a
-#        neutral path (the report prints its root), and set the README's
-#        "See it" caption to the new version
+#    2b. regenerate three reports, each from a copy at a neutral path with
+#        the tool installed at a neutral path (a report prints both), and
+#        set the README's "See it" caption to the new version:
+#        docs/example-report.html from a full clone of psf/requests, and
+#        docs/self-audit-report.html from this repository. For each:
+#          XDG_CONFIG_HOME=/some/empty/folder maintainability-agent \
+#            --root CLONE --config CONFIG --analyzers --format html --output FILE
+#        so your own settings stay out of it. CONFIG is
+#        maintainability-audit.example.json for Requests and
+#        maintainability-agent.json for this repository. Give all of them
+#        --security-pillar with a file that does not exist: we do not
+#        publish security claims about other people's code, and our own two
+#        must match. Then make self-audit-1.0.0.html again too, from tag
+#        v1.0.0 with this release and today's maintainability-agent.json,
+#        or the two reports no longer compare.
 # 3. add the CHANGELOG entry (## X.Y.Z)
 # 4. open the version-bump PR and merge it to main
 # 5. the releasing session approves the pypi deployment through the API

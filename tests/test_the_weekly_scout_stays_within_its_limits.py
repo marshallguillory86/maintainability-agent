@@ -59,6 +59,11 @@ def test_it_files_one_issue_at_most_and_none_about_itself() -> None:
         assert "create_report_incomplete_issue" not in config
     for flag in ("FAILURE_REPORT_AS_ISSUE", "MISSING_TOOL_CREATE_ISSUE", "REPORT_INCOMPLETE_CREATE_ISSUE"):
         assert f'GH_AW_{flag}: "true"' not in text
+    assert "handle_detection_runs.cjs" not in text, "the check on the draft opens an issue of its own"
+
+
+def test_nothing_is_posted_when_the_check_on_the_draft_did_not_finish() -> None:
+    assert 'GH_AW_DETECTION_CONTINUE_ON_ERROR: "false"' in COMPILED.read_text(encoding="utf-8")
 
 
 def test_a_vulnerability_is_not_to_be_published() -> None:

@@ -32,6 +32,10 @@ safe-outputs:
   report-failure-as-issue: false
   report-incomplete: false
   report-missing-tool: false
+  # If the check on the draft fails or crashes, nothing is posted.
+  threat-detection:
+    continue-on-error: false
+    report-as-issue: false
   create-issue:
     max: 1
     title-prefix: "[weekly scout] "
@@ -79,7 +83,8 @@ says not to open a public issue for a vulnerability. Do not look for security
 weaknesses. If a candidate could let someone run code, read or write outside
 the audited repository, reach a secret or the network, or bypass a safety
 check, drop it: do not file it, describe it, or name its file anywhere,
-including in a no-op message. Choose another candidate or create no issue.
+including in a no-op message, and do not analyse it further. Choose another
+candidate or create no issue.
 
 ## Output and boundaries
 

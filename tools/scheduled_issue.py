@@ -73,6 +73,8 @@ def main(argv: list[str]) -> int:
         print(f"opened #{issue['number']}")
     elif action == "update":
         _request("POST", f"/repos/{repo}/issues/{existing}/comments", token, {"body": f"Still failing.\n\n{body}\n\nRun: {run}"})
+        # One opened before alerts were assigned reaches the owner too.
+        _request("POST", f"/repos/{repo}/issues/{existing}/assignees", token, {"assignees": [repo.split("/")[0]]})
         print(f"updated #{existing}")
     elif action == "close":
         _request("POST", f"/repos/{repo}/issues/{existing}/comments", token, {"body": f"Passing again. Run: {run}"})

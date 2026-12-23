@@ -1,9 +1,9 @@
-# Resolved on 2026-12-04 with Python 3.12.16 on Linux-7.0.0-1018-aws-x86_64-with-glibc2.43.
+# Resolved on 2026-12-22 with Python 3.12.16 on Linux-7.0.0-1024-azure-x86_64-with-glibc2.43.
 # Produced by the resolve-constraints job in quality-gates.yml.
 # Full dependency closure: a transitive change can move analyzer
 # output while the top-level version stays put.
 ast_serialize==0.13.1
-astroid==4.4.0
+astroid==4.4.2
 attrs==26.1.0
 chardet==7.7.0
 click==8.5.1
@@ -20,18 +20,18 @@ lizard==1.24.0
 mando==0.7.1
 mccabe==0.7.0
 multimetric==2.4.5
-mypy==2.4.1
+mypy==2.5.0
 mypy_extensions==1.2.0
 pathspec==1.1.1
-platformdirs==4.14.9
+platformdirs==4.16.0
 py==1.11.0
 pycodestyle==2.15.0
 pydocstyle==6.3.0
 pyflakes==4.1.0
-Pygments==2.21.0
-pylint==4.1.5
+Pygments==2.21.1
+pylint==4.2.1
 radon==6.0.1
-ruff==0.17.6
+ruff==0.17.8
 six==1.17.0
 snowballstemmer==3.2.1
 tabulate==0.10.0

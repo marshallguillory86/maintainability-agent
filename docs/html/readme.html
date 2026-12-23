@@ -176,9 +176,8 @@ grades it is producing a self-assessment. This writes nothing and runs no model,
 which is what lets its verdict count as evidence. Since 2.1.0 the work order is
 itself checked — scope conformance, a dimension ratchet, and an attestation
 record — and those checks read a diff's <strong>shape</strong>, never whether it works.</p>
-<p>The full argument, including what this deliberately does not compete on:
-<a href="why-this-exists.html">why this exists</a> and
-<a href="philosophy.html">philosophy</a>.</p>
+<p>The full argument, including what this deliberately does not compete on: <a href="why-this-exists.html">why
+this exists</a> and <a href="philosophy.html">philosophy</a>.</p>
 <h2 id="install">Install</h2>
 <pre><code class="language-bash">python3 -m pip install maintainability-agent
 maintainability-agent --root . --config maintainability-agent.json
@@ -231,9 +230,8 @@ withheld estimate. For PR work, add <code>--changed-only main...HEAD</code> to a
 diff; on a change too small to support a rate, the estimate and grade are
 withheld and the scope is named as the reason.</p>
 <p><strong>Hold the code a change touches to a stricter bar.</strong> <code>policy.changed_code</code> in
-<code>maintainability-agent.json</code> sets tighter function limits for what a change
-adds or alters, so a team can gate new work without first fixing every old
-function:</p>
+<code>maintainability-agent.json</code> sets tighter function limits for what a change adds
+or alters, so a team can gate new work without first fixing every old function:</p>
 <pre><code class="language-json">&quot;policy&quot;: {&quot;changed_code&quot;: {&quot;max_function_lines&quot;: 40, &quot;max_complexity&quot;: 10}}
 </code></pre>
 <p>On a <code>--changed-only</code> run, a function the change touched is held to it and
@@ -475,11 +473,10 @@ why COBOL's external tier is empty:
 <p>Any combination of: <code>maintainability-report.md</code> (or a single-file HTML report,
 or the report dictionary on stdout with <code>--format json</code>),
 <code>maintainability-remediation-prompt.md</code> (the bounded prompt),
-<code>maintainability-pr-comment.md</code>, <code>maintainability.sarif</code> (2.1.0, for GitHub
-Code Scanning), <code>maintainability-baseline.json</code> (for <code>--fail-on-new</code>
-incremental adoption), and per-tool agent instruction files
-(<code>AGENTS.md</code>, <code>CLAUDE.md</code>, Cursor/Copilot/Windsurf rules) via
-<code>--init-agent-standards</code>.</p>
+<code>maintainability-pr-comment.md</code>, <code>maintainability.sarif</code> (2.1.0, for GitHub Code
+Scanning), <code>maintainability-baseline.json</code> (for <code>--fail-on-new</code> incremental
+adoption), and per-tool agent instruction files (<code>AGENTS.md</code>, <code>CLAUDE.md</code>,
+Cursor/Copilot/Windsurf rules) via <code>--init-agent-standards</code>.</p>
 <p><strong>The report is the complete work order.</strong> The HTML and Markdown reports carry
 the whole backlog — every finding with a self-contained, deterministic
 copy-paste prompt telling the agent to fix only the listed items, keep the
@@ -555,13 +552,12 @@ Copilot Chat:</p>
 </code></pre>
 <p><code>maintainability-agent --update</code> upgrades the install to the newest release —
 never a downgrade — re-syncs the skill, and stops any MCP server still on an
-older version that is not mid-audit, so the host starts the new one on its
-next call; <code>maintainability-agent --install-updater</code> runs it hourly (macOS launch
+older version that is not mid-audit, so the host starts the new one on its next
+call; <code>maintainability-agent --install-updater</code> runs it hourly (macOS launch
 agent). Run <code>--install-skill</code> by hand after any other upgrade — a drifted skill
-teaches agents a dead workflow,
-so a differing installed copy is refused with the list of differences. Per-host
-install destinations, and <code>--init-agent-standards</code> for always-on guidance
-instead of an invokable skill:
+teaches agents a dead workflow, so a differing installed copy is refused with
+the list of differences. Per-host install destinations, and
+<code>--init-agent-standards</code> for always-on guidance instead of an invokable skill:
 <a href="ide-agent-integration.html#invokable-skill--slash-command">docs/ide-agent-integration.md</a>.</p>
 <h2 id="github-action">GitHub Action</h2>
 <p>This repo ships <code>action.yml</code>, usable as a composite action:</p>

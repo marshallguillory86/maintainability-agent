@@ -77,12 +77,12 @@ def _headline(name: str) -> tuple[str, int]:
     return grade.group(1), int(total.group(1))
 
 
-def test_our_own_two_audits_state_the_same_depth_and_licence_policy() -> None:
-    """All the settings a report prints. It does not print its size limits, so
-    the recipe in CONTRIBUTING.md is what keeps those the same."""
+def test_our_own_two_audits_state_the_same_settings() -> None:
+    """Depth, licence policy, and whether security was measured. A report does not
+    print its size limits; the recipe in CONTRIBUTING.md keeps those the same."""
     def limits(name: str) -> list[str]:
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", (DOCS / name).read_text(encoding="utf-8")))
-        found = re.findall(r"depth \w+, license policy [\w-]+", text)
+        found = re.findall(r"depth \w+, license policy [\w-]+|security delegated \S+ \S+ [\w-]+(?: measured)?", text)
         assert found, f"{name} states no settings"
         return found
     assert limits("self-audit-1.0.0.html") == limits("self-audit-report.html")

@@ -100,10 +100,11 @@ python3 tools/stamp_version.py   # 2. writes the four documents that state it
 #          XDG_CONFIG_HOME=/some/empty/folder maintainability-agent \
 #            --root CLONE --config CONFIG --analyzers --format html --output FILE
 #        so your own settings stay out of it. CONFIG is
-#        maintainability-audit.example.json for Requests, with
-#        --security-pillar naming a file that does not exist: we do not
-#        publish security claims about other people's code. For this
-#        repository it is maintainability-agent.json. When that file has
+#        maintainability-audit.example.json for Requests and
+#        maintainability-agent.json for this repository. Give all of them
+#        --security-pillar with a file that does not exist: we do not
+#        publish security claims about other people's code, and our own two
+#        must match. When maintainability-agent.json has
 #        changed, regenerate self-audit-1.0.0.html from tag v1.0.0 with the
 #        new one too, or the two reports no longer compare.
 # 3. add the CHANGELOG entry (## X.Y.Z)

@@ -84,3 +84,17 @@ def test_the_scout_is_given_every_known_defect() -> None:
     prompt = " ".join(SOURCE.read_text(encoding="utf-8").split())
     assert INDEX.relative_to(ROOT).as_posix() in prompt
     assert "file it as a regression" in prompt, "every defect listed is closed; one that is back must be filed"
+
+
+def test_every_model_it_runs_is_named() -> None:
+    """Left to itself it asks for "auto" or "detection", which the first run was refused."""
+    models = re.findall(r"^ +COPILOT_MODEL: (.+)$", COMPILED.read_text(encoding="utf-8"), re.M)
+    assert len(models) >= 2, "the scout and the check on its draft each run a model"
+    unnamed = [model for model in models if not re.fullmatch(r"claude-[a-z]+-[\d.]+", model)]
+    assert not unnamed, f"left to be chosen at run time: {unnamed}"
+
+
+def test_it_can_read_this_repository_and_no_other() -> None:
+    text = COMPILED.read_text(encoding="utf-8")
+    assert '"repos": "all"' not in text
+    assert "marshallguillory86/maintainability-agent" in SOURCE.read_text(encoding="utf-8").split("allowed-repos:", 1)[1].splitlines()[0]

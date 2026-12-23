@@ -35,6 +35,8 @@ safe-outputs:
   create-issue:
     max: 1
     title-prefix: "[weekly scout] "
+    # GitHub emails an assignee.
+    assignees: [marshallguillory86]
 ---
 
 # Weekly Improvement Scout

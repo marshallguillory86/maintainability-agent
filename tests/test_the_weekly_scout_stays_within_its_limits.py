@@ -10,26 +10,27 @@ import json
 import re
 from pathlib import Path
 
-import yaml
-
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 SOURCE = WORKFLOWS / "weekly-improvement-scout.md"
 COMPILED = WORKFLOWS / "weekly-improvement-scout.lock.yml"
 
 
-def _jobs() -> dict:
-    jobs = yaml.safe_load(COMPILED.read_text(encoding="utf-8"))["jobs"]
-    assert "agent" in jobs, "the job that runs the model is gone; read this test again"
-    return jobs
+def _rights() -> dict[str, dict[str, str]]:
+    """Each job's permissions, read from the text: the tests declare no YAML parser."""
+    jobs = COMPILED.read_text(encoding="utf-8").split("\njobs:\n", 1)[1]
+    blocks = re.findall(r"(?ms)^  ([a-z_]+):\n(.*?)(?=^  [a-z_]+:\n|\Z)", jobs)
+    found = {name: dict(re.findall(r"^      ([a-z-]+): (read|write)\b", block, re.M)) for name, block in blocks}
+    assert found.get("agent"), "the job that runs the model was not read; look at this test again"
+    return found
 
 
 def test_the_model_has_no_write_access() -> None:
-    assert "write" not in _jobs()["agent"]["permissions"].values()
+    assert "write" not in _rights()["agent"].values()
 
 
 def test_the_only_thing_any_job_may_change_is_an_issue() -> None:
-    writes = {scope for job in _jobs().values() for scope, level in (job.get("permissions") or {}).items()
-              if level == "write"}
+    writes = {scope for rights in _rights().values() for scope, level in rights.items() if level == "write"}
+    assert "issues" in writes, "no job can file the finding; the permissions were not read"
     assert writes <= {"issues", "id-token"}
 
 
@@ -40,6 +41,7 @@ def test_it_files_one_issue_at_most_and_none_about_itself() -> None:
     assert configs, "no output limits were read"
     for config in configs:
         assert config["create_issue"]["max"] == 1
+        assert config["create_issue"]["assignees"], "nobody is assigned, so nobody is emailed"
         assert "create_report_incomplete_issue" not in config
     for flag in ("FAILURE_REPORT_AS_ISSUE", "MISSING_TOOL_CREATE_ISSUE", "REPORT_INCOMPLETE_CREATE_ISSUE"):
         assert f'GH_AW_{flag}: "true"' not in text

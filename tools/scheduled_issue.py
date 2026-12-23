@@ -67,7 +67,9 @@ def main(argv: list[str]) -> int:
     existing = _open_issue(repo, token, title)
     action = plan(existing, failed)
     if action == "create":
-        issue = _request("POST", f"/repos/{repo}/issues", token, {"title": title, "body": f"{body}\n\nRun: {run}"})
+        # Assigned to the repository's owner, because GitHub emails an assignee.
+        issue = _request("POST", f"/repos/{repo}/issues", token, {
+            "title": title, "body": f"{body}\n\nRun: {run}", "assignees": [repo.split("/")[0]]})
         print(f"opened #{issue['number']}")
     elif action == "update":
         _request("POST", f"/repos/{repo}/issues/{existing}/comments", token, {"body": f"Still failing.\n\n{body}\n\nRun: {run}"})

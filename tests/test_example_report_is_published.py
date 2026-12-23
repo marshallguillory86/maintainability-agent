@@ -16,6 +16,7 @@ from maintainability_audit import __version__
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 REPORT = DOCS / "example-report.html"
+SELF_AUDIT = DOCS / "self-audit-report.html"
 DOMAIN = (DOCS / "CNAME").read_text(encoding="utf-8").strip()
 PAGES = f"https://{DOMAIN}/"
 README = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -47,8 +48,24 @@ def test_the_example_report_is_a_generated_self_contained_html_report() -> None:
         html,
         re.IGNORECASE,
     )
-    assert not re.search(r"/Users/|/home/", html)
+    assert not re.search(r"/Users/|/home/|-Users-", html)
     assert str(Path.home()) not in html
+
+
+def test_the_example_report_shows_the_work_orders_and_their_prompts() -> None:
+    """The bounded prompt is the product. The example was this repository's own
+    audit, which had nothing to fix, so the one report a reader opens had none."""
+    html = REPORT.read_text(encoding="utf-8")
+    prompts = html.partition("Copy-paste prompts")[2]
+    assert prompts, "the example has no copy-paste prompts"
+    assert prompts.count("<pre") >= 3, "too few prompts to show what the tool is for"
+    assert re.search(r"<h2[^>]*>\s*Work order", html)
+
+
+def test_the_repositorys_own_audit_is_published_beside_the_example() -> None:
+    assert SELF_AUDIT.is_file()
+    assert "Verified" in SELF_AUDIT.read_text(encoding="utf-8") or "grade" in SELF_AUDIT.read_text(encoding="utf-8")
+    assert f"{PAGES}self-audit-report.html" in README
 
 
 def test_the_readme_links_the_report_through_pages_at_the_current_version() -> None:

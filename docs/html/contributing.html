@@ -88,9 +88,11 @@ is the shared release decision.</p>
 #    `pyproject.toml` derives it and `config.py` re-exports it (D198);
 #    writing it into either again fails the suite.
 python3 tools/stamp_version.py   # 2. writes the four documents that state it
-#    2b. regenerate docs/example-report.html from a clean checkout at a
-#        neutral path (the report prints its root), and set the README's
-#        &quot;See it&quot; caption to the new version
+#    2b. regenerate two reports, each from a copy at a neutral path with
+#        the tool installed at a neutral path (a report prints both), and
+#        set the README's &quot;See it&quot; caption to the new version:
+#        docs/example-report.html from examples/demo, which has work orders,
+#        docs/self-audit-report.html from this repository
 # 3. add the CHANGELOG entry (## X.Y.Z)
 # 4. open the version-bump PR and merge it to main
 # 5. the releasing session approves the pypi deployment through the API

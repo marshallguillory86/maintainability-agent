@@ -8,7 +8,10 @@ on:
   schedule:
     - cron: "51 6 * * 1"
 
-engine: copilot
+# Named, because automatic choice found no model it could use and the run failed.
+engine:
+  id: copilot
+  model: claude-sonnet-5.6
 model-routing: false
 max-turns: 25
 max-ai-credits: 100
@@ -26,6 +29,7 @@ tools:
     allowed: [get_file_contents, search_code, search_issues, issue_read]
     # Outside reports must be visible, or the duplicate check misses them.
     min-integrity: none
+    allowed-repos: [marshallguillory86/maintainability-agent]
 
 safe-outputs:
   # One finding a week is the only issue this may open. A failed run shows as failed.
@@ -36,6 +40,9 @@ safe-outputs:
   threat-detection:
     continue-on-error: false
     report-as-issue: false
+    engine:
+      id: copilot
+      model: claude-sonnet-5.6
   create-issue:
     max: 1
     title-prefix: "[weekly scout] "

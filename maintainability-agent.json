@@ -80,6 +80,7 @@
       "examples/reports/",
       "examples/demo/",
       "tools/validation/reports/",
+      ".github/workflows/*.lock.yml",
       "maintainability-report.md",
       "maintainability-remediation-prompt.md",
       "maintainability-pr-comment.md",

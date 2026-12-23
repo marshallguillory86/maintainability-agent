@@ -152,3 +152,35 @@ def test_the_minimum_supported_python_is_one_of_those_exercised() -> None:
     floor = re.search(r'requires-python\s*=\s*">=\s*(3\.\d+)"', text).group(1)
 
     assert floor in _exercised_pythons()
+
+
+def test_a_failing_weekly_check_is_assigned_to_the_owner_who_is_then_emailed(monkeypatch, tmp_path: Path) -> None:
+    """GitHub emails an assignee. An unassigned alert stood for a week before anyone saw it."""
+    issue = _tool("scheduled_issue")
+    sent = []
+
+    def fake(method, path, token, body=None):
+        sent.append((method, path, body))
+        return [] if method == "GET" else {"number": 1}
+
+    monkeypatch.setattr(issue, "_request", fake)
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "someone/project")
+    assert issue.main(["x", "--title", "Weekly check", "--failed", "true"]) == 0
+    (body,) = [body for method, _, body in sent if method == "POST"]
+    assert body["assignees"] == ["someone"]
+
+
+def test_an_alert_that_is_already_open_is_assigned_too(monkeypatch) -> None:
+    issue = _tool("scheduled_issue")
+    sent = []
+
+    def fake(method, path, token, body=None):
+        sent.append((method, path, body))
+        return [{"title": "Weekly check", "number": 7}] if method == "GET" else None
+
+    monkeypatch.setattr(issue, "_request", fake)
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "someone/project")
+    assert issue.main(["x", "--title", "Weekly check", "--failed", "true"]) == 0
+    assert ("POST", "/repos/someone/project/issues/7/assignees", {"assignees": ["someone"]}) in sent

@@ -37,6 +37,7 @@ safe-outputs:
     title-prefix: "[weekly scout] "
     # GitHub emails an assignee.
     assignees: [marshallguillory86]
+    allowed-labels: [bug]
 ---
 
 # Weekly Improvement Scout
@@ -52,9 +53,10 @@ an implementation task. Do not execute repository code.
 1. Read `docs/product-intent.md` first; it governs product decisions. Inspect
    the relevant implementation, tests, and documentation, plus
    `docs/roadmap.md` for known or already-considered work.
-   `docs/defect-register-chat-surface.md` lists every known defect and is too
-   large to read whole: look your candidate up in it with `search_code`, by
-   file name, function name and symptom.
+   Read `.github/aw/known-defects.md`: it lists every defect already recorded,
+   one line each. A candidate that matches one is not new. The full register is
+   too large for these tools: reading it fails and `search_code` finds nothing
+   in it, which is not evidence that a defect is new.
 2. Prefer a concrete failure path or missing falsifier over stylistic
    preference, speculative risk, or a request for a new feature. Do not
    challenge an intentional product boundary as if it were a defect.

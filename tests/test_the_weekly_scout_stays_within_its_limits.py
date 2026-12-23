@@ -10,26 +10,39 @@ import json
 import re
 from pathlib import Path
 
-WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = ROOT / ".github" / "workflows"
+INDEX = ROOT / ".github" / "aw" / "known-defects.md"
 SOURCE = WORKFLOWS / "weekly-improvement-scout.md"
 COMPILED = WORKFLOWS / "weekly-improvement-scout.lock.yml"
 
 
 def _rights() -> dict[str, dict[str, str]]:
-    """Each job's permissions, read from the text: the tests declare no YAML parser."""
+    """Each job's permissions, read from the text: the tests declare no YAML parser.
+
+    A job that states none, or states them as one word such as `write-all`, fails
+    here: read as "no rights", it would pass every check below.
+    """
     jobs = COMPILED.read_text(encoding="utf-8").split("\njobs:\n", 1)[1]
-    blocks = re.findall(r"(?ms)^  ([a-z_]+):\n(.*?)(?=^  [a-z_]+:\n|\Z)", jobs)
-    found = {name: dict(re.findall(r"^      ([a-z-]+): (read|write)\b", block, re.M)) for name, block in blocks}
-    assert found.get("agent"), "the job that runs the model was not read; look at this test again"
+    found = {}
+    for name, block in re.findall(r"(?ms)^  ([a-z_]+):\n(.*?)(?=^  [a-z_]+:\n|\Z)", jobs):
+        stated = re.search(r"(?m)^    permissions:(.*)\n((?:      .*\n)*)", block)
+        assert stated, f"{name} states no permissions"
+        assert not stated.group(1).split("#")[0].strip(), f"{name} states its permissions as {stated.group(1).strip()!r}"
+        found[name] = dict(re.findall(r"(?m)^      ([a-z-]+): (\w+)", stated.group(2)))
     return found
 
 
-def test_the_model_has_no_write_access() -> None:
-    assert "write" not in _rights()["agent"].values()
+@pytest.mark.parametrize("job", ["agent", "detection"])
+def test_a_job_that_runs_a_model_has_no_write_access(job: str) -> None:
+    rights = _rights()[job]
+    assert rights and set(rights.values()) == {"read"}
 
 
 def test_the_only_thing_any_job_may_change_is_an_issue() -> None:
-    writes = {scope for rights in _rights().values() for scope, level in rights.items() if level == "write"}
+    writes = {scope for rights in _rights().values() for scope, level in rights.items() if level != "read"}
     assert "issues" in writes, "no job can file the finding; the permissions were not read"
     assert writes <= {"issues", "id-token"}
 
@@ -41,6 +54,7 @@ def test_it_files_one_issue_at_most_and_none_about_itself() -> None:
     assert configs, "no output limits were read"
     for config in configs:
         assert config["create_issue"]["max"] == 1
+        assert config["create_issue"]["allowed_labels"] == ["bug"]
         assert config["create_issue"]["assignees"], "nobody is assigned, so nobody is emailed"
         assert "create_report_incomplete_issue" not in config
     for flag in ("FAILURE_REPORT_AS_ISSUE", "MISSING_TOOL_CREATE_ISSUE", "REPORT_INCOMPLETE_CREATE_ISSUE"):
@@ -48,4 +62,18 @@ def test_it_files_one_issue_at_most_and_none_about_itself() -> None:
 
 
 def test_a_vulnerability_is_not_to_be_published() -> None:
-    assert "SECURITY.md" in SOURCE.read_text(encoding="utf-8")
+    """Only the prompt holds this rule, so its words are what is checked."""
+    prompt = " ".join(SOURCE.read_text(encoding="utf-8").split())
+    for rule in ("not to open a public issue for a vulnerability", "Do not look for security weaknesses",
+                 "do not file it, describe it, or name its file anywhere"):
+        assert rule in prompt
+
+
+def test_the_scout_is_given_every_known_defect() -> None:
+    """GitHub's code search does not index a file as large as the register, and says nothing about it."""
+    register = (ROOT / "docs" / "defect-register-chat-surface.md").read_text(encoding="utf-8")
+    known = [line.removeprefix("### ") for line in register.splitlines() if re.match(r"### D\d+ ", line)]
+    assert known, "no defect was read from the register"
+    listed = [line.removeprefix("- ") for line in INDEX.read_text(encoding="utf-8").splitlines() if line.startswith("- ")]
+    assert listed == known, f"write one line per register heading to {INDEX.relative_to(ROOT)}"
+    assert INDEX.relative_to(ROOT).as_posix() in SOURCE.read_text(encoding="utf-8")

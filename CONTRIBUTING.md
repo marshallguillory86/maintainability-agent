@@ -2,7 +2,7 @@
 
 Thanks for helping improve Maintainability Agent.
 
-## Project Rules
+## Rules
 
 - No cloud service requirement.
 - No automatic LLM calls by default.

@@ -122,7 +122,7 @@ are choices this tool will not make on your behalf.
 https://github.com/user-attachments/assets/f1c20f83-a2b8-43e5-9579-72f190a84ed0
 
 Agents write code faster than anyone can review it. Not measurably *worse*
-code — this project tested that claim about itself and retracted it — just
+code — this tool tested that claim about itself and retracted it — just
 **more**, arriving faster than trust can accumulate. Linters and quality
 dashboards catch some of the resulting slop. None of them ship the one thing
 that actually closes the loop: **a bounded prompt back to the agent, scoped to
@@ -570,7 +570,7 @@ is in [CONTRIBUTING.md](CONTRIBUTING.md#local-verification).
 
 ## Support this work
 
-This is a single-maintainer, MIT-licensed project — free to use, and built on a
+This is a single-maintainer, MIT-licensed tool — free to use, and built on a
 lot of unpaid hours. If it saves you or your team time, please consider
 sponsoring its continued development: **❤️ [Sponsor on GitHub](https://github.com/sponsors/marshallguillory86)**.
 Sponsorship is optional and never gates a feature, a fix, or support — the whole
@@ -582,7 +582,7 @@ tool stays free and open.
   fighting me" signal a maintainer accumulates over months is exactly the
   evidence an LLM cannot hold across sessions, and that a tool positioned
   between the two should carry it. A contribution of insight rather than code,
-  and it changed what this project is for.
+  and it changed what this tool is for.
 - **Ken Pugh** ([AlignThree](https://alignthree.com)) — shared Spectables,
   whose rules about tests became the test-honesty findings: an unwritten or
   skipped test never counts as passing, and a test that computes its own

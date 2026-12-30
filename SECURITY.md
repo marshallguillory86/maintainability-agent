@@ -34,7 +34,7 @@ depending on complexity.
 
 ## Scope
 
-This project runs deterministic static analysis against a local git
+This tool runs deterministic static analysis against a local git
 repository and produces Markdown / JSON / SARIF artifacts. It does not
 send any code to LLMs, and performs no network access during analysis
 unless the user explicitly enables tool acquisition in their own
